@@ -48,3 +48,8 @@ Every ADR file in this folder gets a row here — this table, plus `CLAUDE.md`'s
 | [ADR-010](ADR-010-adapter-boundary-for-undecided-services.md) | An adapter boundary for external services, with several vendors undecided | Accepted |
 | [ADR-011](ADR-011-payments-stripe.md) | Payments through Stripe | Accepted |
 | [ADR-012](ADR-012-testing-and-code-quality-tooling.md) | Testing and code-quality tooling | Accepted |
+| [ADR-013](ADR-013-candidate-privacy-reveal-toggle.md) | Anonymized candidate profiles with a Reveal Toggle | Draft |
+| [ADR-014](ADR-014-in-platform-messaging.md) | In-platform messaging after a double opt-in | Draft |
+| [ADR-015](ADR-015-continuity-credit-and-conversion-badge.md) | Coverage Continuity Credit terms and conversion badging | Draft |
+| [ADR-016](ADR-016-backend-ai-moderation-boundary.md) | Internal AI moderation, never user-facing AI | Draft |
+| [ADR-017](ADR-017-jobsquatch-partnership-boundary.md) | Jobsquatch as the sole advertising partner | Draft |
