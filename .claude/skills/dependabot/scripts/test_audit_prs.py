@@ -7,7 +7,7 @@ Run with:
 import json
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -19,7 +19,7 @@ sys.path.insert(0, str(SCRIPT_DIR))
 import audit_prs
 from categorize_prs import categorize
 
-NOW = datetime(2026, 10, 13, tzinfo=timezone.utc)
+NOW = datetime(2026, 10, 13, tzinfo=UTC)
 GREEN = [{"status": "COMPLETED", "conclusion": "SUCCESS"}]
 
 

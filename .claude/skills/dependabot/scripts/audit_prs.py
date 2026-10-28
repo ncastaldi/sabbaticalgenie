@@ -41,7 +41,7 @@ this only reads its input. It does not touch git, GitHub or the network.
 import json
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from categorize_prs import _core_version
 
@@ -72,7 +72,7 @@ def _age_days(created_at, now):
     if not created_at:
         return None
     try:
-        created = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+        created = datetime.fromisoformat(created_at)
     except ValueError:
         return None
     return max((now - created).days, 0)
@@ -136,7 +136,7 @@ def _recommend(row):
 
 
 def audit(prs, now=None):
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     rows = []
     for pr in prs:
         merge_state = (pr.get("mergeStateStatus") or "").upper()
