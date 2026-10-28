@@ -12,13 +12,13 @@ Dev-time utilities that support development but are not part of the shipped prod
 
 ## What does not belong here
 
-- Application code (that goes in backend/)
+- Application code (that goes in src/)
 - Test files (those go in tests/)
 - CI/CD pipeline definitions (those go in .github/workflows/)
 
 ## What is already here
 
-These ship with the repo and are run by CI. Each has a header block explaining its checks, output format, and exit codes.
+These came with the project template and are run by `skills-ci.yml` (and `label-sync.yml`). Each has a header block explaining its checks, output format, and exit codes. <!-- inherited-docs-ok -->
 
 | Script | Checks |
 |---|---|
@@ -27,9 +27,14 @@ These ship with the repo and are run by CI. Each has a header block explaining i
 | `check_scaffolded_project.sh` | A repo satisfies every post-condition `init-project` promises: no placeholders, a founding brief at `docs/foundation.md` or `docs/foundation/FOUNDING_BRIEF.md`, ADRs indexed and linked, no template-only file or folder left behind (the template's `docs/template/` records, or a `SNAPSHOT_PATH` still pointing there) |
 | `check_issues.sh` | The repo's open GitHub Issues, from `gh` or the GitHub connector as JSON: lists them in pick-up order and flags label and body problems (no status or type, two of either, planned with no priority, no acceptance criteria, all criteria ticked yet open, blocked with no reason). Run by the `issue-tracker` skill, `/roadmap` and `/session-start` |
 | `sync_labels.sh` | Creates or updates the repo's GitHub labels to match `.github/labels.yml`; never deletes one. `--check` only reports. Run by `.github/workflows/label-sync.yml` on every push to `main`, and by the `issue-tracker` skill |
-| `simulate_init.sh` | Not a check — builds an as-if-initialized fixture so CI can verify scaffolding end to end |
 
 Each has a `test_*.sh` beside it. Run the tests before changing one; several of these checks look like they pass when they are silently doing nothing.
+
+Project scripts:
+
+| Script | What it does |
+|---|---|
+| `start-standalone.mjs` | Serves the production build the way the Docker image does (`.next/standalone/server.js` with the static assets copied beside it). Playwright's `webServer` runs it; run `pnpm build` first |
 
 ## Conventions
 

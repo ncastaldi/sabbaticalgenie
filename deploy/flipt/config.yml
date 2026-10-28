@@ -1,0 +1,16 @@
+# Flipt v2 server config, mounted at /etc/flipt/config/default.yml (the path
+# Flipt reads by default; a file anywhere else is silently ignored).
+#
+# Without a storage block Flipt v2 keeps flags in memory and loses them on
+# every restart. `local` stores them as a Git repository on the mounted
+# volume, so they survive restarts and keep a full change history.
+#
+# Flipt's UI and API have no authentication configured here. They are reachable
+# only on the stack's internal network (prod) or on localhost (dev); do not
+# publish port 8080 through the tunnel. How admins reach the UI is an open
+# question in CLAUDE.md.
+storage:
+  default:
+    backend:
+      type: local
+      path: /var/opt/flipt

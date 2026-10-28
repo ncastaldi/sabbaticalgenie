@@ -1,0 +1,9 @@
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
+
+# esbuild's install script only verifies its platform binary; allowing it keeps
+# `pnpm install` from warning on every run. It bundles src/db/migrate.ts for the
+# Docker image (see the build:migrate script).
+onlyBuiltDependencies:
+  - esbuild

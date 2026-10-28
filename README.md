@@ -1,45 +1,71 @@
-# {PROJECT_NAME}
+# SabbaticalGenie
 
-{One or two sentence description of what this project does and who it's for.}
+A talent marketplace for fixed-term cover of extended leave (parental, medical, sabbatical). Employers find interim professionals by coverage window, and candidates find cover roles that fit their availability: a candidate-first, transactional utility with no social-network noise.
 
----
+"SabbaticalGenie" is the working name; the public name is still being decided.
 
-## Getting started
-
-This is a stack-agnostic project template — it ships no app code, no framework choice, and no folder scaffolding. The first thing to do in a fresh repo cloned from this template is run the **init-project** skill (`.claude/skills/init-project/`):
-
-1. Open Claude (or Copilot Chat) in this repo
-2. Ask it to set up the project — the skill loads on its own, or invoke it by name
-3. Answer the requirements-gathering interview — project purpose, target user, stack, architecture, constraints
-4. Review and approve the scaffolding plan it proposes
-
-That run scaffolds the folders this project actually needs (e.g. `backend/`, `frontend/`, `db/`, or none of those, depending on the answers), writes a README into each, fills in `CLAUDE.md`, and writes `docs/foundation.md`. It also re-points the docs this template ships — `CONTRIBUTING.md`, `SECURITY.md`, and the rest — so they describe your project rather than the template. This README's own Stack, Quick Start, and Project Structure sections below get filled in as part of that.
-
-Once that's done, delete this "Getting started" section.
-
-### Staying current with the template
-
-`.template-version` records which template version this repo was scaffolded from — leave it in place. The **sync-from-template** skill reads it to report how far behind the project has fallen and which [`CHANGELOG.md`](CHANGELOG.md) entries it missed, rather than just diffing every file blind.
+For why this exists and what it deliberately does not do, read [`docs/foundation.md`](docs/foundation.md) first.
 
 ## Stack
 
-<!-- init-project fills this in -->
+- **Language / runtime**: TypeScript on Node.js 24 LTS, managed with pnpm
+- **Framework**: Next.js 16 (App Router, server rendering, `output: "standalone"`)
+- **UI**: React 19, Tailwind CSS 4
+- **Database**: PostgreSQL 18 with Drizzle ORM; Zod for shared data contracts
+- **Feature flags**: Flipt v2 (self-hosted), read over OpenFeature's OFREP protocol
+- **Payments**: Stripe (not yet integrated)
+- **Tests**: Vitest (unit, integration against real Postgres), Playwright (end-to-end)
+- **Lint / format**: ESLint (Next.js + typescript-eslint), Prettier
+- **Deployment**: one Docker image behind a Cloudflare Tunnel, published to GHCR and the Gitea registry
+
+Auth, email, file storage, analytics and error tracking are still open. See `CLAUDE.md`'s Open questions and [ADR-010](docs/ADRs/ADR-010-adapter-boundary-for-undecided-services.md).
 
 ## Quick Start
 
-<!-- init-project fills this in with the real setup steps for the chosen stack -->
+Prerequisites: Node.js 24 (`.nvmrc`), pnpm (`corepack enable`), and Docker.
+
+```bash
+pnpm install
+cp .env.example .env
+docker compose up -d           # Postgres 18 and Flipt, on localhost only
+pnpm db:migrate
+pnpm dev                       # http://localhost:3000
+```
+
+Flipt's UI is at http://localhost:8080.
+
+Before pushing, run what CI runs:
+
+```bash
+pnpm lint && pnpm format:check && pnpm typecheck
+pnpm test                      # unit + integration (needs the db container)
+pnpm build && pnpm test:e2e    # end-to-end against the production build
+```
+
+The first `test:e2e` run needs a browser: `pnpm exec playwright install chromium`.
+
+To run the production image locally, see `docker-compose.prod.yml` and `.env.prod.example`.
 
 ## Project Structure
 
 ```
-.claude/        Claude Code commands and skills
+src/app/        Next.js routes: (public) SEO pages, signed-in areas, admin, api/
+src/server/     Domain logic, and adapters/ for every external service
+src/db/         Drizzle schema, migrations, connection and migration runner
+src/lib/        Shared Zod schemas and utilities, safe on client and server
+tests/          unit/ and integration/ (Vitest), e2e/ (Playwright)
+deploy/         Config files mounted into containers (Flipt)
+public/         Static files served as-is
+scripts/        Dev-time utilities and repo checks (not shipped)
 docs/           All project documentation
-scripts/        Dev-time utilities (not shipped)
+.claude/        Claude Code commands and skills
+.github/        CI, image publishing, Gitea mirror, Dependabot, issue forms
+.gitea/         The Gitea-side image build
 ```
-
-init-project adds to this list as it scaffolds folders (`backend/`, `frontend/`, `db/`, `tests/`, or others, as needed).
 
 For architecture decisions, see `docs/ADRs/`.
 For technical specs, see `docs/specs/`.
 For SOPs and runbooks, see `docs/SOPs/`.
 For the founding brief, see `docs/foundation.md`.
+
+`.template-version` records which version of the project template this repo was scaffolded from. Leave it in place: the **sync-from-template** skill reads it when pulling newer tooling. <!-- inherited-docs-ok -->

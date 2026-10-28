@@ -1,9 +1,9 @@
 version: 2
 
 updates:
-  # GitHub Actions — keeps the actions pinned in .github/workflows/ current.
-  # skills-ci.yml is the template's own workflow; init-project adds the
-  # scaffolded project's ci.yml alongside it.
+  # GitHub Actions — keeps the actions pinned in .github/workflows/ current
+  # (ci.yml, docker-publish.yml, mirror-to-gitea.yml, and the template's
+  # skills-ci.yml and label-sync.yml).
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
@@ -13,9 +13,10 @@ updates:
       - "dependencies"
       - "github-actions"
 
-  # The template's own lint/test tooling, pinned in requirements-dev.txt. This
-  # is not the scaffolded project's stack — it exists so a ruff or pytest bump
-  # arrives as a reviewable PR rather than silently changing what CI enforces.
+  # Lint/test tooling for the scripts under .claude/skills/, pinned in
+  # requirements-dev.txt and run by skills-ci.yml. Not the app's stack: it
+  # exists so a ruff or pytest bump arrives as a reviewable PR rather than
+  # silently changing what CI enforces.
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
@@ -25,7 +26,35 @@ updates:
       - "dependencies"
       - "tooling"
 
-  # The init-project skill (.claude/skills/init-project/) adds one block per
-  # stack it scaffolds (e.g. "pip" for a backend/ folder, "npm" for a frontend/
-  # folder) — see
-  # https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+  # The app's npm dependencies (pnpm-lock.yaml; Dependabot's npm ecosystem
+  # covers pnpm).
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "javascript"
+
+  # The Dockerfile's node base image.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels:
+      - "dependencies"
+      - "docker"
+
+  # Images pinned in docker-compose.yml and docker-compose.prod.yml (Postgres,
+  # Flipt, cloudflared). Bump CI's Postgres service image in ci.yml with them.
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels:
+      - "dependencies"
+      - "docker"

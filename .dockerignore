@@ -1,0 +1,20 @@
+# Keep the build context to what `pnpm build` needs. Anything secret, generated,
+# or documentation-only stays out of the image.
+.git
+.github
+.gitea
+.claude
+.env
+.env.*
+node_modules
+.next
+dist
+coverage
+playwright-report
+test-results
+docs
+tests
+deploy
+*.md
+Dockerfile
+docker-compose*.yml

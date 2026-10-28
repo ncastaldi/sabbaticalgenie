@@ -1,0 +1,38 @@
+# Local development services. The app itself runs on the host with `pnpm dev`;
+# this file only provides what it talks to. Both ports bind to localhost only.
+#
+#   docker compose up -d
+#
+# Production is docker-compose.prod.yml.
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sabbaticalgenie
+      POSTGRES_USER: sabbaticalgenie
+      POSTGRES_PASSWORD: sabbaticalgenie
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # Postgres 18 images keep data under a versioned subdirectory of
+      # /var/lib/postgresql, so mount the parent, not .../data.
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sabbaticalgenie -d sabbaticalgenie"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  flipt:
+    image: docker.flipt.io/flipt/flipt:v2.14.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./deploy/flipt/config.yml:/etc/flipt/config/default.yml:ro
+      - flipt_data:/var/opt/flipt
+
+volumes:
+  postgres_data:
+  flipt_data:

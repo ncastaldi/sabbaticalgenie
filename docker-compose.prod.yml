@@ -1,0 +1,71 @@
+# Production stack (ADR-006): the app, Postgres, Flipt and cloudflared on one
+# internal bridge network. Nothing binds a host port; cloudflared dials out to
+# Cloudflare's edge, which routes the public hostname to http://app:3000.
+#
+#   cp .env.prod.example .env    # then fill it in
+#   docker compose -f docker-compose.prod.yml up -d
+#
+# Required variables use ${VAR:?...}, so a missing secret stops the deploy
+# instead of starting a half-configured stack.
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sabbaticalgenie
+      POSTGRES_USER: sabbaticalgenie
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sabbaticalgenie -d sabbaticalgenie"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - sabbaticalgenie-internal
+
+  flipt:
+    image: docker.flipt.io/flipt/flipt:v2.14.1
+    restart: unless-stopped
+    volumes:
+      - ./deploy/flipt/config.yml:/etc/flipt/config/default.yml:ro
+      - flipt_data:/var/opt/flipt
+    networks:
+      - sabbaticalgenie-internal
+
+  app:
+    image: ${APP_IMAGE:-ghcr.io/ncastaldi/sabbaticalgenie}:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      flipt:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgres://sabbaticalgenie:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/sabbaticalgenie
+      FLIPT_URL: http://flipt:8080
+    # The image runs pending migrations, then starts server.js, and its
+    # HEALTHCHECK polls /api/health (JSON, 503 when Postgres is unreachable).
+    networks:
+      - sabbaticalgenie-internal
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.6.1
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?TUNNEL_TOKEN must be set}
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - sabbaticalgenie-internal
+
+volumes:
+  postgres_data:
+  flipt_data:
+
+networks:
+  sabbaticalgenie-internal:
+    driver: bridge
