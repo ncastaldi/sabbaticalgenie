@@ -22,6 +22,16 @@ The concept spec ([spec-interim-leave-marketplace-concept.md](../specs/spec-inte
 ## Consequences
 
 - The employer-facing search result is its own Zod contract (ADR-002) with no identifying fields, so adding one is a visible change.
-- "Coarse location" and the exact set of fields shown before reveal are not decided. Settle them in the candidate-profile spec before the schema is built.
+- "Coarse location" and the exact set of fields shown before reveal are not decided. Settle them in the candidate-profile spec before the schema is built. *(Interim, 2026-10-28: see the addendum.)*
 - Anonymity is only as strong as the profile text. A free-text Coverage Statement or skill suggestion can identify someone; whether to show it before reveal is open.
 - Reasons for leave stay out of every profile and posting (ADR-005); this ADR does not change that.
+
+## Addendum (2026-10-28): the first data model
+
+The first schema (migration `0001_first_data_model`) was built before the candidate-profile spec, so it takes the most private reading of this ADR as an interim answer:
+
+- **Coarse location is region and country** (`candidate_profiles.region`, `country_code`). No city, postcode or coordinates are stored for candidates. Cover roles do store a city.
+- **No identity fields exist yet.** `candidate_profiles` holds only a headline, a summary, accepted work arrangements and coarse location. Name, current employer and contact details arrive with the user model after the auth decision, and the reveal rules here apply to them.
+- **Distance search is deferred.** It needs geocoding, which will be a new adapter (ADR-010). Until then location is matched exactly.
+
+The candidate-profile spec can still widen or change any of this, through a new migration.

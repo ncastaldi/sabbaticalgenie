@@ -113,6 +113,7 @@ No combined score is computed for display, stored, or shown to employers, and no
 - Feature-flag adapter for Flipt over OFREP, fail-closed, with tests.
 - Dockerfile, dev and prod compose files, CI, GHCR publish, Gitea mirror and Gitea build workflows, Dependabot.
 - 12 ADRs (see Decision log), plus 5 Draft ADRs (013-017) derived from the concept spec, `docs/specs/spec-interim-leave-marketplace-concept.md`.
+- First data model (migration `0001_first_data_model`): `employers`, `cover_roles`, `cover_role_skills`, `candidate_profiles`, `candidate_availability`, `candidate_skills` and a stub `skills` taxonomy. ADR-004's "every cover role ends" is a database CHECK plus a Zod contract (`src/lib/cover-role.ts`). Candidate location is coarse (region and country) and profiles hold no identity fields; ADR-013's addendum records this interim choice. Users, auth links and distance search are not modelled yet.
 
 Verified while scaffolding:
 
@@ -125,7 +126,8 @@ Verified while scaffolding:
 ### Not started
 
 - Decide auth (blocks every signed-in feature), then the role model: employer, candidate, admin.
-- First data model: employers, cover roles (with a required end date or maximum duration, and no leave-reason field), candidate profiles with availability `daterange`s, and a skills taxonomy.
+- Choose the external skills taxonomy (open question 12) and seed `skills` from it.
+- Link employers and candidate profiles to users once auth is decided; add identity fields behind the Reveal Toggle (ADR-013).
 - Two-sided search (ADR-003): candidates by coverage window for employers, and cover roles for candidates.
 - Admin portal (ADR-009): metric tiles, users table and actions, link to Flipt.
 - Stripe billing and the Coverage Continuity Credit (ADR-011), once pricing is decided.
@@ -144,7 +146,7 @@ Verified while scaffolding:
 9. **Opt-in matching.** Who opts in (candidates, employers, both), what each side sees, and whether semantic search is used. Needs its own ADR.
 10. **Optional posting labels.** May an employer *optionally* label a posting "sabbatical cover"? Currently no leave-type field at all (ADR-005).
 11. **Pricing model**, and how the Coverage Continuity Credit is earned, valued and redeemed.
-12. **Skills taxonomy.** ESCO, O*NET or another; chosen with the first data model.
+12. **Skills taxonomy.** ESCO, O*NET or another. The `skills` table exists with a `source`/`external_id` pair reserved for it; the choice is still open.
 13. **Gitea runner.** A new `sabbaticalgenie`-labelled runner is assumed; reusing jobsquatch's runner is possible.
 14. **Success metric.** Not yet defined; revisit before first release.
 

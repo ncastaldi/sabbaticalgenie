@@ -16,7 +16,12 @@ export function getDb(): Database {
     const pool = new pg.Pool({
       connectionString: getServerEnv().DATABASE_URL,
     });
-    globalForDb.sabbaticalgenieDb = drizzle(pool, { schema });
+    // Must match drizzle.config.ts: that casing only shapes migrations, and
+    // without it here queries would name columns in camelCase.
+    globalForDb.sabbaticalgenieDb = drizzle(pool, {
+      schema,
+      casing: "snake_case",
+    });
   }
   return globalForDb.sabbaticalgenieDb;
 }

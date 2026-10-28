@@ -9,6 +9,18 @@ PostgreSQL 18, accessed through Drizzle ORM (ADR-002). This folder holds the sch
 | `migrate.ts` | Applies pending migrations and exits. Run by `pnpm db:migrate`, and, bundled, by the Docker image before the server starts. |
 | `migrations/` | SQL migrations and drizzle-kit's `meta/` snapshots. |
 
+## Tables
+
+| Table | What it holds |
+|---|---|
+| `employers` | Organizations that post cover roles. Not yet linked to users; that waits for auth. |
+| `cover_roles` | A role to cover: title, description, `coverage_window` (`daterange`), optional `max_duration_weeks`, work arrangement, location. CHECKs require a start date and either an end date or a maximum duration (ADR-004). |
+| `cover_role_skills` | Skills a cover role asks for, each flagged `required` or not. |
+| `candidate_profiles` | What employer search sees: headline, summary, accepted work arrangements, coarse location (region and country). No identity fields (ADR-013). |
+| `candidate_availability` | One `daterange` per window a candidate can work. Start required; an open end means "from this date on". |
+| `candidate_skills` | Skills a candidate has. |
+| `skills` | The skills taxonomy: `canonical`, or `suggested` pending admin review. `source` and `external_id` link to an external taxonomy once one is chosen. |
+
 ## What belongs here
 
 - Table, column, index and relation definitions.
@@ -22,7 +34,7 @@ PostgreSQL 18, accessed through Drizzle ORM (ADR-002). This folder holds the sch
 
 ## Conventions
 
-- **snake_case** tables and columns. `drizzle.config.ts` sets `casing: "snake_case"`, so TypeScript property names stay camelCase.
+- **snake_case** tables and columns. `drizzle.config.ts` sets `casing: "snake_case"` for migrations, and every `drizzle()` client must set it too (`client.ts` does): without it, queries name columns in camelCase. TypeScript property names stay camelCase.
 - **Never edit an applied migration.** Change `schema.ts` and generate a new one. CI and every deploy replay the folder in order.
 - **Columns that must never exist** (ADR-005):
   - no Social Security number, in any form
@@ -30,4 +42,6 @@ PostgreSQL 18, accessed through Drizzle ORM (ADR-002). This folder holds the sch
   - no reason for a leave. A cover role describes the role and its coverage window, and never why the person it covers is away.
 
   If a feature seems to need one of these, it needs a new ADR first.
-- **Date ranges are ranges.** Coverage windows and candidate availability use Postgres `daterange`, so overlap search is a single indexed `&&` query (`btree_gist` lets one GiST index combine it with other columns).
+- **Date ranges are ranges.** Coverage windows and candidate availability use Postgres `daterange`, so overlap search is a single indexed `&&` query (`btree_gist` lets one GiST index combine it with other columns). The `daterange` column type in `schema.ts` gives the app inclusive end dates (`{ start, end }`, `null` for open) and converts to Postgres's exclusive upper bound on the way in and out.
+- **Primary keys are UUIDv7** (`uuidv7()`, Postgres 18).
+- **Tests**: `tests/integration/schema-constraints.test.ts` proves each CHECK against a real database, and `tests/unit/data-protection.test.ts` fails if any column name contains a forbidden word from the list above.
