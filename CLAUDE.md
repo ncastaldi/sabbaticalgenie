@@ -2,7 +2,7 @@
 
 This file is the primary context document for Claude (and other LLM assistants) working in this repository. Keep it current: the best time to update it is at the end of a working session, before you close the repo.
 
-Read [`docs/foundation.md`](docs/foundation.md) for why this project exists. Read `AGENTS.md` before writing Next.js code: Next.js 16 differs from most training data, and its docs ship in `node_modules/next/dist/docs/`.
+Read [`docs/foundation.md`](docs/foundation.md) for why this project exists. Read `AGENTS.md` before writing Next.js code: Next.js 16 differs from most training data, and its docs ship in `node_modules/next/dist/docs/`. Read [`docs/design-system/README.md`](docs/design-system/README.md) before writing any UI, copy or styles.
 
 ---
 
@@ -36,6 +36,7 @@ One Next.js application, one Docker image, one Postgres. Flipt runs beside it as
 - `src/lib/`: Zod contracts and pure utilities, safe on client and server. The exception is `env.ts`, which is server-only.
 - `tests/`: `unit/` and `integration/` (Vitest, real Postgres), `e2e/` (Playwright against the standalone build via `scripts/start-standalone.mjs`).
 - `deploy/flipt/config.yml`: Flipt's server config, mounted at `/etc/flipt/config/default.yml`.
+- `docs/design-system/`: the frontend design system, exported from a claude.ai artifact. See Design system below.
 
 Data flow: a request hits a route, the route calls a domain module in `src/server/`, and that module uses `getDb()` and adapters. Search is deterministic Postgres: `daterange` overlap with GiST, full-text `ts_rank_cd`, trigram similarity, and a skills taxonomy (ADR-003).
 
@@ -90,8 +91,18 @@ The single source of truth for values the commands in `.claude/commands/` and th
 - **Formatting**: Prettier defaults; ESLint for correctness. Run `pnpm format` before committing.
 - **Errors**: validate input at the boundary with Zod. Adapters fail safely in the way their feature needs (flags fail closed). Never swallow an error silently in domain code.
 - **Commits**: Conventional Commits (`feat(search): ...`).
-- **Product language**: say "cover role" and "coverage window", never "temp job" or "gig".
+- **Product language**: say "cover role" and "coverage window", never "temp job" or "gig". UI copy follows the design system's content rules (see Design system).
 - Comments explain *why*, not what. Header blocks on scripts say what they do, when to use them, and what they need.
+
+## Design system
+
+Every page, component and line of UI copy follows [`docs/design-system/README.md`](docs/design-system/README.md): content rules, color, type, spacing, timeline phases, focus states and imagery. The tokens are in `tokens.json` (with a usage note for each) and `tokens.css` (CSS custom properties and type classes generated from it).
+
+- Use the tokens by name. Do not introduce colors, spacing steps or radii the system does not define; if one is missing, add it to the design system first.
+- The design system's product terms (Handover Overlap, Solo Coverage, Return Buffer, Coverage Statement, Reveal Toggle, Continuity Credit, Mark as Filled) are used exactly as written, alongside "cover role" and "coverage window".
+- The tokens are not wired into the app yet: `src/app/globals.css` still has the Next.js starter styles.
+
+**Source of truth: the artifact.** The design system is maintained on a claude.ai Design System artifact, "Interim Leave Marketplace" (https://claude.ai/artifact/Qw955zht3YB9gdeoyiVERH), and `docs/design-system/` is an export of it. The artifact and the repo copy don't sync automatically. If you edit tokens on the artifact page, export the files and commit them again. Keep one of the two as the source of truth. While the backend is still taking shape, the artifact is the simpler choice. So do not hand-edit the files in `docs/design-system/`: change the artifact, re-export, and commit the export, or the next export overwrites the edit.
 
 ## Scoring / ranking logic
 
@@ -114,6 +125,7 @@ No combined score is computed for display, stored, or shown to employers, and no
 - Dockerfile, dev and prod compose files, CI, GHCR publish, Gitea mirror and Gitea build workflows, Dependabot.
 - 12 ADRs (see Decision log), plus 5 Draft ADRs (013-017) derived from the concept spec, `docs/specs/spec-interim-leave-marketplace-concept.md`.
 - First data model (migration `0001_first_data_model`): `employers`, `cover_roles`, `cover_role_skills`, `candidate_profiles`, `candidate_availability`, `candidate_skills` and a stub `skills` taxonomy. ADR-004's "every cover role ends" is a database CHECK plus a Zod contract (`src/lib/cover-role.ts`). Candidate location is coarse (region and country) and profiles hold no identity fields; ADR-013's addendum records this interim choice. Users, auth links and distance search are not modelled yet.
+- Design system v1 exported to `docs/design-system/` from its claude.ai artifact (the source of truth). Not yet applied to the app.
 
 Verified while scaffolding:
 
@@ -126,6 +138,7 @@ Verified while scaffolding:
 ### Not started
 
 - Accept ADR-019 (auth) and ADR-018 (employer verification), then build auth: Better Auth tables, sign-in providers, and linking users to employers and candidate profiles.
+- Apply the design system: map its tokens into `src/app/globals.css` and the Tailwind theme, and load Newsreader and Public Sans.
 - Choose the external skills taxonomy (open question 12) and seed `skills` from it.
 - Link employers and candidate profiles to users once auth is decided; add identity fields behind the Reveal Toggle (ADR-013).
 - Two-sided search (ADR-003): candidates by coverage window for employers, and cover roles for candidates.

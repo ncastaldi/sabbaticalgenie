@@ -23,4 +23,5 @@ Next.js 16 differs from what most training data describes. Before writing routin
 - **Cache Components is on** (`next.config.ts`). A page or GET handler is prerendered at build time unless it reads request data (`cookies()`, `headers()`, `searchParams`) or calls `await connection()`. Anything that must be fresh per request (for example `api/health`) has to opt out explicitly, or it ships a frozen build-time answer.
 - **Public pages stay crawlable.** Anything under `(public)/` must render its meaningful content on the server. Don't hide a listing behind client-only fetching.
 - **Never reveal why someone is on leave** (ADR-005). No page, metadata or URL may state or imply the reason for a leave.
+- **Follow the design system** ([`docs/design-system/README.md`](../../docs/design-system/README.md)) for every page and component: its tokens for color, type, spacing and radius, and its content rules for copy. Search results are sortable rows, never cards with scores.
 - Files are kebab-case; React components inside them are PascalCase.
