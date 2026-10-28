@@ -25,6 +25,7 @@ The concept spec ([spec-interim-leave-marketplace-concept.md](../specs/spec-inte
 - "Coarse location" and the exact set of fields shown before reveal are not decided. Settle them in the candidate-profile spec before the schema is built. *(Interim, 2026-10-28: see the addendum.)*
 - Anonymity is only as strong as the profile text. A free-text Coverage Statement or skill suggestion can identify someone; whether to show it before reveal is open.
 - Reasons for leave stay out of every profile and posting (ADR-005); this ADR does not change that.
+- Candidates upload their own profile photo (never imported from a sign-in provider; ADR-019). Before a reveal it is shown blurred, and the blurring happens on the server: the original is never sent to an employer's browser, where a CSS blur could be undone. Depends on file storage (CLAUDE.md, open question 4).
 
 ## Addendum (2026-10-28): the first data model
 
