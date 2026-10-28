@@ -53,3 +53,5 @@ Every ADR file in this folder gets a row here — this table, plus `CLAUDE.md`'s
 | [ADR-015](ADR-015-continuity-credit-and-conversion-badge.md) | Coverage Continuity Credit terms and conversion badging | Draft |
 | [ADR-016](ADR-016-backend-ai-moderation-boundary.md) | Internal AI moderation, never user-facing AI | Draft |
 | [ADR-017](ADR-017-jobsquatch-partnership-boundary.md) | Jobsquatch as the sole advertising partner | Draft |
+| [ADR-018](ADR-018-employer-verification-tiers.md) | Employer verification: Standard and Verified | Draft |
+| [ADR-019](ADR-019-authentication.md) | Authentication with Better Auth | Draft |

@@ -125,7 +125,7 @@ Verified while scaffolding:
 
 ### Not started
 
-- Decide auth (blocks every signed-in feature), then the role model: employer, candidate, admin.
+- Accept ADR-019 (auth) and ADR-018 (employer verification), then build auth: Better Auth tables, sign-in providers, and linking users to employers and candidate profiles.
 - Choose the external skills taxonomy (open question 12) and seed `skills` from it.
 - Link employers and candidate profiles to users once auth is decided; add identity fields behind the Reveal Toggle (ADR-013).
 - Two-sided search (ADR-003): candidates by coverage window for employers, and cover roles for candidates.
@@ -136,7 +136,7 @@ Verified while scaffolding:
 ## Open questions
 
 1. **Public name.** "SabbaticalGenie" is the working name; the maintainer is actively deciding.
-2. **Auth provider.** Undecided; not the personal Authentik. It decides how admins are identified (`ADMIN_EMAILS` is the jobsquatch fallback).
+2. **Auth provider.** Proposed in ADR-019 (Draft): Better Auth, passwordless, admins from `ADMIN_EMAILS` plus a passkey. Accept it after confirming Better Auth's plugin support.
 3. **Email provider.** Resend is the leaning; more research first.
 4. **File storage** (résumés, attachments). Needs research on pricing, features, and pros and cons.
 5. **Error tracking.** Sentry is the leaning; more research needed.
@@ -169,6 +169,8 @@ Verified while scaffolding:
 - [ADR-015: Continuity Credit and conversion badging](docs/ADRs/ADR-015-continuity-credit-and-conversion-badge.md) (Draft): 30-day repost credit, no temp-to-perm fees, self-reported conversion badge
 - [ADR-016: Internal AI moderation boundary](docs/ADRs/ADR-016-backend-ai-moderation-boundary.md) (Draft): backend AI flags for human review, never user-facing
 - [ADR-017: Jobsquatch partnership boundary](docs/ADRs/ADR-017-jobsquatch-partnership-boundary.md) (Draft): sole advertiser, first-party placements, no candidate data shared
+- [ADR-018: Employer verification](docs/ADRs/ADR-018-employer-verification-tiers.md) (Draft): Standard (work email, domain age, payment, first-posting review) for all; Verified badge (DNS or registry proof) required for enterprise, free in-app for others
+- [ADR-019: Authentication with Better Auth](docs/ADRs/ADR-019-authentication.md) (Draft): passwordless; candidates via Google, Microsoft, LinkedIn, magic link or passkey; admins from `ADMIN_EMAILS` plus a passkey
 
 ---
 
