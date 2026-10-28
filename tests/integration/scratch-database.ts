@@ -26,6 +26,23 @@ export async function createScratchDatabase() {
   await admin.query(`create database ${name}`);
 
   const pool = new pg.Pool({ connectionString: url.toString() });
+  // pool.end() resolves once clients leave the pool, before their sockets
+  // close. A forced drop in that gap kills a closing connection, whose FATAL
+  // 57P01 then surfaces as an uncaught error (seen in CI on auth.test.ts).
+  // The pool emits "remove" only once a client has finished closing.
+  const closed: Promise<void>[] = [];
+  pool.on("connect", (client) => {
+    closed.push(
+      new Promise((resolve) => {
+        const onRemove = (removed: pg.PoolClient) => {
+          if (removed !== client) return;
+          pool.off("remove", onRemove);
+          resolve();
+        };
+        pool.on("remove", onRemove);
+      }),
+    );
+  });
   const db = drizzle(pool, { schema, casing: "snake_case" });
   await migrate(db, { migrationsFolder: "src/db/migrations" });
 
@@ -34,6 +51,7 @@ export async function createScratchDatabase() {
     pool,
     async drop() {
       await pool.end();
+      await Promise.all(closed);
       await admin.query(`drop database if exists ${name} with (force)`);
       await admin.end();
     },
