@@ -1,0 +1,22 @@
+# Generated or vendored — formatted by their own tools, or not at all.
+pnpm-lock.yaml
+src/db/migrations/meta/
+.next/
+dist/
+coverage/
+playwright-report/
+test-results/
+
+# Prose and template tooling. Prettier owns the code; Markdown and the
+# template-synced .claude/ files keep the formatting they ship with, so a
+# /sync-template diff stays readable.
+*.md
+.claude/
+docs/
+
+# Synced from the project template (sync-from-template); left as shipped so
+# future syncs diff cleanly.
+.github/ISSUE_TEMPLATE/
+.github/labels.yml
+.github/workflows/skills-ci.yml
+.github/workflows/label-sync.yml

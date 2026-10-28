@@ -1,0 +1,94 @@
+name: CI
+
+# The project's own gate: lint, format, types, unit and integration tests, the
+# production build, and end-to-end tests against that build. skills-ci.yml is
+# separate and covers only the template tooling under .claude/skills/.
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  DATABASE_URL: postgres://sabbaticalgenie:sabbaticalgenie@localhost:5432/sabbaticalgenie
+
+jobs:
+  check:
+    name: Lint, types and tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        # Matches docker-compose*.yml. Bump all three together.
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: sabbaticalgenie
+          POSTGRES_USER: sabbaticalgenie
+          POSTGRES_PASSWORD: sabbaticalgenie
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sabbaticalgenie -d sabbaticalgenie"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Reads the pnpm version from package.json's packageManager field.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          # .nvmrc is also the Dockerfile's Node major; one source of truth.
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm db:migrate
+      - run: pnpm test
+
+  e2e:
+    name: Build and end-to-end tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: sabbaticalgenie
+          POSTGRES_USER: sabbaticalgenie
+          POSTGRES_PASSWORD: sabbaticalgenie
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sabbaticalgenie -d sabbaticalgenie"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+
+      # The same two build steps the Dockerfile runs.
+      - run: pnpm build
+      - run: pnpm build:migrate
+
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

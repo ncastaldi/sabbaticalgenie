@@ -20,8 +20,10 @@
 
 ## Checklist
 
-- [ ] Tests pass (see this repo's `TEST_COMMAND` in CLAUDE.md's `## Session Config`)
-- [ ] Lint passes (see this repo's `LINT_COMMAND`)
+- [ ] Lint, format and types pass: `pnpm lint && pnpm format:check && pnpm typecheck`
+- [ ] Unit and integration tests pass: `pnpm test`
+- [ ] Build and end-to-end tests pass: `pnpm build && pnpm test:e2e`
+- [ ] A schema change includes its generated migration (`pnpm db:generate`)
 - [ ] No secrets committed
 - [ ] CLAUDE.md updated if architecture or constraints changed
 - [ ] Relevant docs updated (ADR, spec, SOP) if applicable

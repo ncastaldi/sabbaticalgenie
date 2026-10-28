@@ -4,6 +4,7 @@
 .env
 .env.*
 !.env.example
+!.env.prod.example
 
 # -------------------------------------------------------
 # OS
@@ -44,8 +45,19 @@ __pycache__/
 # as a skill missing its SKILL.md.
 .claude/skills/*-workspace/
 
+
 # -------------------------------------------------------
-# Stack-specific ignores (Python .venv, node_modules/dist, *.db, etc.)
-# — /init-project appends the right block(s) once the stack is chosen.
-# Project-specific entries go below that.
+# Node / Next.js
 # -------------------------------------------------------
+node_modules/
+.next/
+out/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+.pnpm-debug.log*
+
+# Test output
+coverage/
+playwright-report/
+test-results/

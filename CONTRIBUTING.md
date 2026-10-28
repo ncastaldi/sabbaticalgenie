@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in contributing to this template. This document covers the expected workflow.
+Thanks for your interest in contributing to SabbaticalGenie. This document covers the expected workflow.
 
 ## Workflow
 
@@ -19,30 +19,54 @@ test/short-description
 experiment/short-description
 ```
 
-Branch names are snake_case. Keep them short and descriptive.
+Keep branch names short and descriptive.
 
 ### 2. Make your changes
 
-Work atomically — one logical change per commit. Run `/commit-msg` or follow Conventional Commits format directly:
+Set up once (see the README's Quick Start for details):
+
+```bash
+pnpm install
+cp .env.example .env
+docker compose up -d
+pnpm db:migrate
+```
+
+Work atomically, one logical change per commit. Run `/commit-msg` or follow Conventional Commits format directly:
 
 ```
-feat(scope): add sync-template prompt
-fix(ci): correct ruff check command
-docs(readme): update quick start steps
-refactor(db): simplify migrations readme
+feat(search): filter candidates by coverage-window overlap
+fix(health): return 503 when Postgres is unreachable
+docs(adr): record the matching opt-in decision
+refactor(db): split the posting schema
 ```
 
 Conventional Commits format is **expected**, not optional.
 
+A change to `src/db/schema.ts` comes with its generated migration (`pnpm db:generate`) in the same commit. Never edit a migration that has already been applied.
+
 ### 3. Open a PR
 
-CI must be green. The template ships no app code, but it does ship the scripts its skills depend on, and [`.github/workflows/skills-ci.yml`](.github/workflows/skills-ci.yml) lints and tests them. Run the same checks locally before pushing:
+CI must be green. [`.github/workflows/ci.yml`](.github/workflows/ci.yml) is the gate: lint, formatting, types, unit and integration tests against a real Postgres, the production build, and end-to-end tests against that build. Run the same checks locally before pushing:
 
 ```bash
-python3 -m pip install -r requirements-dev.txt   # pinned — same versions CI uses
-bash scripts/validate_skills.sh                  # skill layout, frontmatter and size limits
+pnpm lint
+pnpm format:check              # `pnpm format` fixes it
+pnpm typecheck
+pnpm test                      # unit + integration; needs `docker compose up -d db`
+pnpm build && pnpm build:migrate
+pnpm test:e2e                  # first time: pnpm exec playwright install chromium
+```
+
+If you changed the `Dockerfile`, the compose files or anything the image depends on, also build the image (`docker build -t sabbaticalgenie:local .`). CI publishes it only after merge, so a broken image would otherwise surface at deploy time.
+
+If you changed anything under `.claude/skills/` or `scripts/`, run the template-tooling checks too. [`.github/workflows/skills-ci.yml`](.github/workflows/skills-ci.yml) enforces them:
+
+```bash
+python3 -m pip install -r requirements-dev.txt   # pinned, same versions CI uses
+bash scripts/validate_skills.sh
 bash scripts/test_validate_skills.sh
-bash scripts/check_doc_claims.sh                 # docs vs. what the repo contains
+bash scripts/check_doc_claims.sh
 bash scripts/test_check_doc_claims.sh
 bash scripts/test_check_scaffolded_project.sh
 bash scripts/test_sync_labels.sh
@@ -54,41 +78,32 @@ ruff check .claude/skills
 python3 -m pytest .claude/skills -q
 ```
 
-If you changed anything a scaffolded project inherits — a doc, a workflow, a prompt Config block — run the scaffold smoke test too. It is the only check that exercises scaffolding end to end, and it catches template-only content leaking into files that travel downstream:
-
-```bash
-bash scripts/simulate_init.sh python-cli /tmp/scaffold-check
-bash scripts/check_scaffolded_project.sh /tmp/scaffold-check
-```
-
-Install from `requirements-dev.txt` rather than a bare `pip install ruff`. The pins there are what CI enforces, and a newer ruff enables rules CI does not — that difference is a green local run and a red PR.
-
-No other minimum bar — this is a solo-maintained template repo. Fill in the PR template.
+Fill in the PR template.
 
 ### 4. Merge
 
-Squash or merge commit, your call.
+Squash or merge commit, your call. A merge to `main` publishes the image to GHCR and mirrors `main` to the business Gitea, which builds the same image into its registry (ADR-007).
 
 ---
 
-## Keeping the template in sync
+## Keeping docs in sync
 
-When you change the folder structure, add a command or skill, or update a tooling default — run `/sync-template` to check for drift between the structure and its documentation. Your future self will thank you.
+When you change the folder structure, add a command or skill, or change tooling — run `/sync-template` to check for drift between the structure and its documentation. To pull newer commands and skills from the upstream project template, use the `sync-from-template` skill instead. <!-- inherited-docs-ok -->
 
 ## What's in scope
 
-- Improvements to the folder structure or READMEs
-- New or improved commands in `.claude/commands/` and skills in `.claude/skills/` — see [`.claude/README.md`](.claude/README.md) for which of the two a workflow belongs in, and what earns a slot at all
-- CI, dependabot, or tooling updates
-- Bug fixes in any template file
+- Application code under `src/`, with tests under `tests/`
+- Database schema and migrations
+- Docker, compose, CI and Dependabot configuration
+- Documentation: ADRs, specs, SOPs, READMEs
+- New or improved commands in `.claude/commands/` and skills in `.claude/skills/` — see [`.claude/README.md`](.claude/README.md)
 
 ## What's out of scope
 
-- Application code or a hardcoded stack (this is a stack-agnostic template — stack choice happens per-project via the `init-project` skill, not in the template itself)
-- Skills tied to one person's infrastructure or non-engineering workflows — every cloned project inherits `.claude/skills/`, so a homelab or personal skill becomes dead weight in repos that have nothing to do with it
+These are product boundaries, not just preferences. Each has an ADR, and changing one needs a new ADR first:
 
-## Where the template's own records go
-
-Records about the template go in [`docs/template/`](docs/template/): the session snapshots `/session-end` writes while you work on it, and any review or plan about how it should change. Never put them in `docs/session-history/` or `docs/plans/`. This repo's `SNAPSHOT_PATH` already points at `docs/template/`, so `/session-end` writes there without being told.
-
-The split matters because `init-project` deletes `docs/template/` when it scaffolds a project and removes nothing else under `docs/`. A snapshot or review left anywhere else travels into every project built from the template. `scripts/check_scaffolded_project.sh` fails a scaffold that still has the folder, and the scaffold smoke test above runs it.
+- Payroll, employer-of-record, escrow or dispute arbitration ([ADR-004](docs/ADRs/ADR-004-marketplace-scope-boundaries.md))
+- Open-ended, permanent-only job postings ([ADR-004](docs/ADRs/ADR-004-marketplace-scope-boundaries.md))
+- Social features: feeds, likes, endorsements, follower counts ([ADR-004](docs/ADRs/ADR-004-marketplace-scope-boundaries.md))
+- Storing SSNs or medical details, or showing why someone is on leave ([ADR-005](docs/ADRs/ADR-005-data-protection-constraints.md))
+- Candidate scoring or auto-rejection ([ADR-003](docs/ADRs/ADR-003-deterministic-two-sided-search.md))

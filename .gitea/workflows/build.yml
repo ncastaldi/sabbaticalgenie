@@ -1,0 +1,40 @@
+name: build
+
+# Runs on the business Gitea after mirror-to-gitea.yml pushes main. Builds the
+# same image as docker-publish.yml into the Gitea container registry, tagged
+# with the full commit SHA (ADR-007).
+#
+# Needs: a Gitea Actions runner registered with the `sabbaticalgenie` label,
+# and the REGISTRY_TOKEN secret (ci-bot, package write) on this repository.
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: build-main
+  cancel-in-progress: false
+
+env:
+  REGISTRY: git.castaldifamily.com
+  OWNER: wingate-associates
+
+jobs:
+  build:
+    runs-on: sabbaticalgenie
+    steps:
+      - name: Check out the code with git
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: |
+          git clone --no-checkout --depth 50 --branch "$GITHUB_REF_NAME" \
+            "https://ci-bot:${REGISTRY_TOKEN}@${REGISTRY}/${OWNER}/sabbaticalgenie.git" src
+          git -C src checkout "$GITHUB_SHA"
+      - name: Log in to the registry
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: echo "$REGISTRY_TOKEN" | docker login "$REGISTRY" -u ci-bot --password-stdin
+      - name: Build and push
+        run: docker buildx build --push --tag "$REGISTRY/$OWNER/sabbaticalgenie:$GITHUB_SHA" src
+      - name: Show the digest
+        run: docker buildx imagetools inspect "$REGISTRY/$OWNER/sabbaticalgenie:$GITHUB_SHA" | head -n 4

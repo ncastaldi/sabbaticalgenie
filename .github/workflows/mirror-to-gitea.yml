@@ -1,0 +1,33 @@
+name: Mirror to Gitea
+
+# Pushes main to the business Gitea (wingate-associates org), where
+# .gitea/workflows/build.yml builds the image into the Gitea registry
+# (ADR-007). Needs the GITEA_TOKEN repository secret: a token for the ci-bot
+# account with write access to wingate-associates/sabbaticalgenie.
+
+on:
+  push:
+    branches: ["main"]
+
+concurrency:
+  group: mirror
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    # Only from GitHub: the Gitea copy of this workflow must never push to itself.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Push main to Gitea
+        env:
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+        run: |
+          git push "https://ci-bot:${GITEA_TOKEN}@git.castaldifamily.com/wingate-associates/sabbaticalgenie.git" \
+            refs/heads/main:refs/heads/main
