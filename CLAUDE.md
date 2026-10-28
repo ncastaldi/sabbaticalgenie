@@ -112,7 +112,7 @@ No combined score is computed for display, stored, or shown to employers, and no
 - Drizzle setup with the first migration (enables `pg_trgm`, `btree_gist`); migration runner bundled into the image.
 - Feature-flag adapter for Flipt over OFREP, fail-closed, with tests.
 - Dockerfile, dev and prod compose files, CI, GHCR publish, Gitea mirror and Gitea build workflows, Dependabot.
-- 12 ADRs (see Decision log).
+- 12 ADRs (see Decision log), plus 5 Draft ADRs (013-017) derived from the concept spec, `docs/specs/spec-interim-leave-marketplace-concept.md`.
 
 Verified while scaffolding:
 
@@ -162,6 +162,11 @@ Verified while scaffolding:
 - [ADR-010: Adapter boundary](docs/ADRs/ADR-010-adapter-boundary-for-undecided-services.md): every external service behind an interface while vendors are researched
 - [ADR-011: Payments through Stripe](docs/ADRs/ADR-011-payments-stripe.md): platform fees only, hosted surfaces, idempotent webhooks
 - [ADR-012: Testing and code-quality tooling](docs/ADRs/ADR-012-testing-and-code-quality-tooling.md): Vitest, Playwright, ESLint, Prettier, CI as the gate
+- [ADR-013: Candidate privacy and the Reveal Toggle](docs/ADRs/ADR-013-candidate-privacy-reveal-toggle.md) (Draft): anonymized employer-facing profiles, identity shown only on candidate approval
+- [ADR-014: In-platform messaging](docs/ADRs/ADR-014-in-platform-messaging.md) (Draft): messaging after a double opt-in, no email leakage; video interviewing on the roadmap
+- [ADR-015: Continuity Credit and conversion badging](docs/ADRs/ADR-015-continuity-credit-and-conversion-badge.md) (Draft): 30-day repost credit, no temp-to-perm fees, self-reported conversion badge
+- [ADR-016: Internal AI moderation boundary](docs/ADRs/ADR-016-backend-ai-moderation-boundary.md) (Draft): backend AI flags for human review, never user-facing
+- [ADR-017: Jobsquatch partnership boundary](docs/ADRs/ADR-017-jobsquatch-partnership-boundary.md) (Draft): sole advertiser, first-party placements, no candidate data shared
 
 ---
 
