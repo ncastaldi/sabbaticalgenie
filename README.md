@@ -64,6 +64,7 @@ docs/           All project documentation
 ```
 
 For architecture decisions, see `docs/ADRs/`.
+For the frontend design system (UI copy, color, type, spacing), see [`docs/design-system/`](docs/design-system/README.md). It is exported from a claude.ai artifact, which is the source of truth: don't edit the files here by hand (`CLAUDE.md`, Design system).
 For technical specs, see `docs/specs/`.
 For SOPs and runbooks, see `docs/SOPs/`.
 For the founding brief, see `docs/foundation.md`.
