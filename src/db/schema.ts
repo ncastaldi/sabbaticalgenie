@@ -2,11 +2,281 @@
  * Drizzle schema: every table, as TypeScript. `pnpm db:generate` diffs this
  * file against src/db/migrations/ and writes the next migration.
  *
- * Empty until the first data model lands. The extensions search needs
- * (pg_trgm, btree_gist) are enabled by the first, hand-written migration,
- * since Drizzle's schema has no way to declare an extension.
+ * The extensions search needs (pg_trgm, btree_gist) are enabled by the first,
+ * hand-written migration, since Drizzle's schema has no way to declare an
+ * extension.
  *
  * Never add a column for an SSN, a medical detail, or the reason someone is on
  * leave (ADR-005). src/db/README.md explains why.
  */
-export {};
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  char,
+  check,
+  customType,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+// Primary keys are UUIDv7 (Postgres 18): time-ordered, so inserts stay
+// index-local, and ids in URLs reveal nothing sequential about volume.
+const id = () =>
+  uuid()
+    .primaryKey()
+    .default(sql`uuidv7()`);
+
+const createdAt = () =>
+  timestamp({ withTimezone: true }).notNull().defaultNow();
+
+/**
+ * A date range as the app sees it: ISO dates (YYYY-MM-DD), both ends
+ * inclusive, `null` for an unbounded end. "Inclusive" because people say
+ * "covered until 30 June", meaning the 30th is a working day.
+ */
+export type DateRange = { start: string | null; end: string | null };
+
+const DAY_MS = 86_400_000;
+
+function shiftDays(isoDate: string, days: number): string {
+  return new Date(Date.parse(`${isoDate}T00:00:00Z`) + days * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/**
+ * Postgres `daterange`. Postgres canonicalizes every daterange to `[lower,
+ * upper)`, so the stored upper bound is the day *after* the last covered day.
+ * The conversion lives here so no caller has to remember the off-by-one.
+ */
+export const daterange = customType<{ data: DateRange; driverData: string }>({
+  dataType() {
+    return "daterange";
+  },
+  toDriver({ start, end }) {
+    return `[${start ?? ""},${end ?? ""}]`;
+  },
+  fromDriver(value) {
+    // An empty range has no dates at all. No column here should hold one, so
+    // fail loudly rather than invent bounds.
+    if (value === "empty") {
+      throw new Error("Unexpected empty daterange");
+    }
+    const [lower, upper] = value.slice(1, -1).split(",");
+    return {
+      start: lower === "" ? null : lower,
+      end: upper === "" ? null : shiftDays(upper, -1),
+    };
+  },
+});
+
+/** Where the work happens. A hard filter in search (ADR-003). */
+export const workArrangement = pgEnum("work_arrangement", [
+  "onsite",
+  "hybrid",
+  "remote",
+]);
+
+/**
+ * A skill's standing in the taxonomy. Candidates pick from `canonical` skills;
+ * a string they suggest is stored as `suggested` until an admin reviews it
+ * (concept spec section 9: strict, with a soft fallback).
+ */
+export const skillStatus = pgEnum("skill_status", ["canonical", "suggested"]);
+
+/**
+ * The skills taxonomy. Which external taxonomy seeds it (ESCO, O*NET, ...) is
+ * still open (CLAUDE.md, open question 12); `source` and `externalId` hold
+ * that link once chosen, and stay null for skills added here.
+ */
+export const skills = pgTable(
+  "skills",
+  {
+    id: id(),
+    slug: text().notNull().unique(),
+    label: text().notNull(),
+    status: skillStatus().notNull().default("suggested"),
+    source: text(),
+    externalId: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("skills_source_external_id_unique").on(t.source, t.externalId),
+    // Typo-tolerant lookup as people type a skill (ADR-003).
+    index("skills_label_trgm_idx").using("gin", t.label.op("gin_trgm_ops")),
+  ],
+);
+
+/**
+ * An organization that posts cover roles. Who may act for it is decided with
+ * auth (CLAUDE.md, open question 2); a later migration links users here.
+ */
+export const employers = pgTable("employers", {
+  id: id(),
+  name: text().notNull(),
+  createdAt: createdAt(),
+});
+
+/** Postgres `tsvector`, only ever read by search queries, never by the app. */
+const tsvector = customType<{ data: string }>({
+  dataType() {
+    return "tsvector";
+  },
+});
+
+/**
+ * A fixed-term role an employer needs covered. It describes the role and its
+ * coverage window, and never why the person it covers is away (ADR-005).
+ *
+ * Every cover role ends (ADR-004): the window has a start, and either an end
+ * date or a maximum duration for when the end is not yet known. The database
+ * enforces this, not just the form.
+ */
+export const coverRoles = pgTable(
+  "cover_roles",
+  {
+    id: id(),
+    employerId: uuid()
+      .notNull()
+      .references(() => employers.id, { onDelete: "cascade" }),
+    title: text().notNull(),
+    description: text().notNull(),
+    coverageWindow: daterange().notNull(),
+    maxDurationWeeks: integer(),
+    workArrangement: workArrangement().notNull(),
+    // Distance search is deferred until geocoding has an adapter; these are
+    // plain facts shown on the role and matched exactly for now.
+    city: text(),
+    region: text(),
+    countryCode: char({ length: 2 }).notNull(),
+    // Title outranks description in keyword relevance (ts_rank_cd, ADR-003).
+    searchVector: tsvector().generatedAlwaysAs(
+      sql`setweight(to_tsvector('english', title), 'A') || setweight(to_tsvector('english', description), 'B')`,
+    ),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check(
+      "cover_roles_window_has_start",
+      sql`not isempty(${t.coverageWindow}) and not lower_inf(${t.coverageWindow})`,
+    ),
+    check(
+      "cover_roles_has_end_or_max_duration",
+      sql`not upper_inf(${t.coverageWindow}) or ${t.maxDurationWeeks} is not null`,
+    ),
+    check("cover_roles_max_duration_positive", sql`${t.maxDurationWeeks} > 0`),
+    check(
+      "cover_roles_country_code_format",
+      sql`${t.countryCode} ~ '^[A-Z]{2}$'`,
+    ),
+    index("cover_roles_employer_id_idx").on(t.employerId),
+    // Overlap search on the coverage window (`&&`, ADR-003).
+    index("cover_roles_coverage_window_idx").using("gist", t.coverageWindow),
+    index("cover_roles_search_vector_idx").using("gin", t.searchVector),
+  ],
+);
+
+/**
+ * The skills a cover role asks for. `required` separates must-haves from
+ * nice-to-haves, so search can state "4 of 5 required skills" as a fact.
+ */
+export const coverRoleSkills = pgTable(
+  "cover_role_skills",
+  {
+    coverRoleId: uuid()
+      .notNull()
+      .references(() => coverRoles.id, { onDelete: "cascade" }),
+    // Restrict: retiring a skill must not silently strip it from live roles.
+    skillId: uuid()
+      .notNull()
+      .references(() => skills.id, { onDelete: "restrict" }),
+    required: boolean().notNull().default(true),
+  },
+  (t) => [
+    primaryKey({ columns: [t.coverRoleId, t.skillId] }),
+    index("cover_role_skills_skill_id_idx").on(t.skillId),
+  ],
+);
+
+/**
+ * A candidate's profile as employers search it. It holds no identifying data:
+ * name, current employer and contact details arrive with the user model and
+ * stay hidden until the candidate approves a reveal (ADR-013). Location is
+ * coarse (region and country) for the same reason.
+ */
+export const candidateProfiles = pgTable(
+  "candidate_profiles",
+  {
+    id: id(),
+    headline: text().notNull(),
+    summary: text(),
+    // The arrangements the candidate will accept; at least one.
+    workArrangements: workArrangement().array().notNull(),
+    region: text(),
+    countryCode: char({ length: 2 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check(
+      "candidate_profiles_work_arrangements_not_empty",
+      sql`cardinality(${t.workArrangements}) > 0`,
+    ),
+    check(
+      "candidate_profiles_country_code_format",
+      sql`${t.countryCode} ~ '^[A-Z]{2}$'`,
+    ),
+  ],
+);
+
+/**
+ * When a candidate can work. One row per window, so availability can have
+ * gaps. The start is required; an open end means "available from this date
+ * on" (concept spec section 9).
+ */
+export const candidateAvailability = pgTable(
+  "candidate_availability",
+  {
+    id: id(),
+    candidateProfileId: uuid()
+      .notNull()
+      .references(() => candidateProfiles.id, { onDelete: "cascade" }),
+    availability: daterange().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check(
+      "candidate_availability_has_start",
+      sql`not isempty(${t.availability}) and not lower_inf(${t.availability})`,
+    ),
+    index("candidate_availability_profile_id_idx").on(t.candidateProfileId),
+    // Overlap search against a cover role's coverage window (`&&`, ADR-003).
+    index("candidate_availability_availability_idx").using(
+      "gist",
+      t.availability,
+    ),
+  ],
+);
+
+/** The skills a candidate has, from the taxonomy. */
+export const candidateSkills = pgTable(
+  "candidate_skills",
+  {
+    candidateProfileId: uuid()
+      .notNull()
+      .references(() => candidateProfiles.id, { onDelete: "cascade" }),
+    skillId: uuid()
+      .notNull()
+      .references(() => skills.id, { onDelete: "restrict" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.candidateProfileId, t.skillId] }),
+    index("candidate_skills_skill_id_idx").on(t.skillId),
+  ],
+);
