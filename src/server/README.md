@@ -5,8 +5,8 @@ Domain logic and the boundary to every external service. Code here runs only on 
 ## What belongs here
 
 - **Domain modules**: the rules of the marketplace, such as cover-role postings, candidate availability, the two-sided search (ADR-003), and later billing and the Coverage Continuity Credit. One file or folder per concept, named for the concept (`search/`, `postings/`), not for a technical layer.
-- **`adapters/`**: one interface per external service, plus the implementation for the vendor currently chosen (ADR-010). Today: `adapters/feature-flags.ts` (Flipt over OFREP, ADR-008). Coming: auth, email, file storage, payments (Stripe, ADR-011), error tracking and analytics. Several of those vendors are still open questions in `CLAUDE.md`.
-- **Composition points** such as `feature-flags.ts`, which build an adapter from configuration so the rest of the app imports one function and never a vendor SDK.
+- **`adapters/`**: one interface per external service, plus the implementation for the vendor currently chosen (ADR-010). Today: `adapters/feature-flags.ts` (Flipt over OFREP, ADR-008) and `adapters/auth.ts` (Better Auth, ADR-019). Coming: email, file storage, payments (Stripe, ADR-011), error tracking and analytics. Several of those vendors are still open questions in `CLAUDE.md`.
+- **Composition points** such as `feature-flags.ts` and `auth.ts`, which build an adapter from configuration so the rest of the app imports one function and never a vendor SDK.
 
 ## What does not belong here
 

@@ -9,7 +9,7 @@ Next.js 16 differs from what most training data describes. Before writing routin
 - `(public)/`: pages anyone can reach without signing in, which search engines must be able to index. That covers the landing page, public cover-role listings and marketing pages. They render on the server, so a crawler gets complete HTML.
 - `(employer)/` and `(candidate)/`: the signed-in experience for each side of the marketplace (not yet created).
 - `admin/`: the admin portal, modeled on the jobsquatch admin dashboard (ADR-009; not yet created).
-- `api/`: route handlers for machine callers only. Today: `api/health` (liveness plus a database round trip, used by the Docker `HEALTHCHECK`). Later: the Stripe webhook.
+- `api/`: route handlers, not pages. Today: `api/health` (liveness plus a database round trip, used by the Docker `HEALTHCHECK`) and `api/auth/[...all]` (Better Auth's endpoints: magic-link verification, sign-out and session reads, ADR-019). Later: the Stripe webhook.
 - `layout.tsx`, `globals.css`: the root layout and global styles.
 
 ## What does not belong here

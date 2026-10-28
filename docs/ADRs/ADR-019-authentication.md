@@ -1,6 +1,6 @@
 # ADR-019: Authentication with Better Auth
 
-**Status**: Draft
+**Status**: Accepted
 **Date**: 2026-10-28
 
 ## Context
@@ -63,3 +63,23 @@ The personal Authentik instance is ruled out (ADR-006).
 - The sign-in providers' developer apps must be registered, and their secrets added to `.env.example` (placeholders) and production.
 - Server-side photo blurring before a reveal belongs to ADR-013 and depends on file storage (CLAUDE.md, open question 4).
 - ADR-018's employer verification builds on the employer sign-in here.
+
+## Addendum (2026-10-28): Better Auth support check
+
+Checked against `better-auth` 1.7.14 (published 2026-10-27) and its documentation, before acceptance, as Consequences asks.
+
+| Need | Finding |
+|---|---|
+| Next.js 16, React 19, `pg`, Drizzle 0.45, Vitest 5 | Supported: all within the package's peer ranges. |
+| Drizzle adapter with snake_case | Supported. The adapter maps by schema *property* name, so our camelCase properties become snake_case columns through Drizzle's `casing: "snake_case"`. `usePlural: true` gives plural table names (`users`, `sessions`), matching ours. |
+| UUIDv7 ids | Supported. `advanced.database.generateId: false` leaves ids to the database, so the auth tables use the same `uuidv7()` default as every other table. |
+| Magic link | First-party plugin. Signs a new user up on first use (no separate sign-up form); links expire after 5 minutes by default. `sendMagicLink` is the hook our email adapter fills, and prints to the console in development. |
+| Passkey | First-party, in its own package, `@better-auth/passkey`; adds a `passkeys` table. Adding a passkey needs a session by default, which suits employers and admins. Passkey-first sign-up (`registration.requireSession: false` with `resolveUser`) exists for candidates. |
+| Linking by verified email | On by default: a provider that reports the email as verified joins the existing account. `trustedProviders` must stay empty, since it links on unverified emails. `allowDifferentEmails: true` lets a signed-in candidate link a method with another email. |
+| Unlinking the last method | Prevented by default (`allowUnlinkingAll` defaults to `false`). |
+| Organization plugin (employer teams) | First-party: `organizations`, `members` and `invitations` tables, roles owner, admin and member. There is no built-in "invite only at our domain" rule (ADR-018); `beforeCreateInvitation` can enforce it, and `allowUserToCreateOrganization` can gate who creates an employer. |
+| Account deletion | `user.deleteUser.enabled` gives a hard delete. Passwordless users confirm by an emailed link or a fresh session; `beforeDelete` and `afterDelete` cover the "Deleted user" handling for message threads. |
+
+**Gap: per-role session length.** Better Auth has one global session length, and each refresh resets expiry to now plus that length. The 12-hour admin session is therefore ours to enforce: a `session.create.before` database hook shortens admin sessions, and the session check refuses an admin session older than 12 hours since creation, so a refresh cannot stretch it. The build covers this with an integration test.
+
+The Drizzle adapter lives behind our adapter interface (ADR-010), so none of this leaks into domain code.

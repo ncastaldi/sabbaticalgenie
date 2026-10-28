@@ -24,13 +24,14 @@ It serves both sides. Employers need a critical role covered for a defined windo
 - **Test runners**: Vitest (unit and integration), Playwright (end-to-end) (ADR-012)
 - **Lint / format**: ESLint 9 with `eslint-config-next` and `eslint-config-prettier`; Prettier 3
 - **Packaging / deploy**: one Docker image (`node:24-alpine`), GHCR plus the `wingate-associates` Gitea registry; production on the Synology NAS behind a Cloudflare Tunnel (ADR-006, ADR-007)
-- **Undecided, behind adapters** (ADR-010): auth, email (Resend leaning), file storage, error tracking (Sentry leaning), event analytics (Cloudflare Web Analytics for traffic)
+- **Auth**: Better Auth 1.7, passwordless, behind `src/server/adapters/auth.ts` (ADR-019)
+- **Undecided, behind adapters** (ADR-010): email (Resend leaning), file storage, error tracking (Sentry leaning), event analytics (Cloudflare Web Analytics for traffic)
 
 ## Architecture
 
 One Next.js application, one Docker image, one Postgres. Flipt runs beside it as a separate container.
 
-- `src/app/`: routes. `(public)/` holds server-rendered, search-indexable pages. `(employer)/`, `(candidate)/` and `admin/` are the three roles' areas, still to be built. `api/` holds route handlers for machine callers only: today `api/health`, later the Stripe webhook. Route files parse input, call `src/server/`, and render.
+- `src/app/`: routes. `(public)/` holds server-rendered pages anyone can reach, search-indexable except `/sign-in`. `(employer)/`, `(candidate)/` and `admin/` are the three roles' areas, still to be built. `api/` holds route handlers, not pages: `api/health`, `api/auth/[...all]` (Better Auth's endpoints, reached from magic links and the browser), and later the Stripe webhook. Route files parse input, call `src/server/`, and render.
 - `src/server/`: domain logic (search, postings, profiles, billing) and `adapters/`, one interface per external service. **Adapter pattern is enforced**: nothing outside `adapters/` imports a vendor SDK, and composition points (e.g. `src/server/feature-flags.ts`) build adapters from config.
 - `src/db/`: Drizzle schema, generated migrations, `getDb()`, and the migration runner `migrate.ts`. That runner is used by `pnpm db:migrate`, and the Docker image bundles it and runs it before `server.js`.
 - `src/lib/`: Zod contracts and pure utilities, safe on client and server. The exception is `env.ts`, which is server-only.
@@ -126,6 +127,7 @@ No combined score is computed for display, stored, or shown to employers, and no
 - 12 ADRs (see Decision log), plus 5 Draft ADRs (013-017) derived from the concept spec, `docs/specs/spec-interim-leave-marketplace-concept.md`.
 - First data model (migration `0001_first_data_model`): `employers`, `cover_roles`, `cover_role_skills`, `candidate_profiles`, `candidate_availability`, `candidate_skills` and a stub `skills` taxonomy. ADR-004's "every cover role ends" is a database CHECK plus a Zod contract (`src/lib/cover-role.ts`). Candidate location is coarse (region and country) and profiles hold no identity fields; ADR-013's addendum records this interim choice. Users, auth links and distance search are not modelled yet.
 - Design system v1 exported to `docs/design-system/` from its claude.ai artifact (the source of truth). Not yet applied to the app.
+- Auth foundation (#11, ADR-019 and ADR-018 accepted): migration `0002_auth` adds `users`, `sessions`, `accounts` and `verifications`, with CHECKs that refuse passwords and provider photos. Magic-link sign-in works end to end at `/sign-in`, with tokens stored hashed. Sessions last 30 days rolling; admins (`ADMIN_EMAILS`, verified email) get 12 hours from sign-in, never refreshed. Links print to the server console until an email provider is chosen; production refuses to send them. Better Auth's telemetry is off.
 
 Verified while scaffolding:
 
@@ -137,7 +139,7 @@ Verified while scaffolding:
 
 ### Not started
 
-- Accept ADR-019 (auth) and ADR-018 (employer verification), then build auth: Better Auth tables, sign-in providers, and linking users to employers and candidate profiles.
+- Finish auth (#11): passkeys (with the admin passkey requirement), Google, Microsoft and LinkedIn sign-in, account deletion, and linking users to employers and candidate profiles. Then employer verification (ADR-018).
 - Apply the design system: map its tokens into `src/app/globals.css` and the Tailwind theme, and load Newsreader and Public Sans.
 - Choose the external skills taxonomy (open question 12) and seed `skills` from it.
 - Link employers and candidate profiles to users once auth is decided; add identity fields behind the Reveal Toggle (ADR-013).
@@ -149,8 +151,8 @@ Verified while scaffolding:
 ## Open questions
 
 1. **Public name.** "SabbaticalGenie" is the working name; the maintainer is actively deciding.
-2. **Auth provider.** Proposed in ADR-019 (Draft): Better Auth, passwordless, admins from `ADMIN_EMAILS` plus a passkey. Accept it after confirming Better Auth's plugin support.
-3. **Email provider.** Resend is the leaning; more research first.
+2. **Auth provider.** Decided: Better Auth (ADR-019). Magic-link sign-in is built; providers, passkeys and deletion remain (#11). Remove this question when #11 closes.
+3. **Email provider.** Resend is the leaning; more research first. Now a launch blocker: production refuses to send magic links until it is wired into `src/server/auth.ts`.
 4. **File storage** (résumés, attachments). Needs research on pricing, features, and pros and cons.
 5. **Error tracking.** Sentry is the leaning; more research needed.
 6. **Event and funnel analytics.** Cloudflare Web Analytics covers traffic only. PostHog or Plausible are candidates for funnels; jobsquatch's Plausible is on the personal domain, so check it against business separation.
@@ -182,8 +184,8 @@ Verified while scaffolding:
 - [ADR-015: Continuity Credit and conversion badging](docs/ADRs/ADR-015-continuity-credit-and-conversion-badge.md) (Draft): 30-day repost credit, no temp-to-perm fees, self-reported conversion badge
 - [ADR-016: Internal AI moderation boundary](docs/ADRs/ADR-016-backend-ai-moderation-boundary.md) (Draft): backend AI flags for human review, never user-facing
 - [ADR-017: Jobsquatch partnership boundary](docs/ADRs/ADR-017-jobsquatch-partnership-boundary.md) (Draft): sole advertiser, first-party placements, no candidate data shared
-- [ADR-018: Employer verification](docs/ADRs/ADR-018-employer-verification-tiers.md) (Draft): Standard (work email, domain age, payment, first-posting review) for all; Verified badge (DNS or registry proof) required for enterprise, free in-app for others
-- [ADR-019: Authentication with Better Auth](docs/ADRs/ADR-019-authentication.md) (Draft): passwordless; candidates via Google, Microsoft, LinkedIn, magic link or passkey; admins from `ADMIN_EMAILS` plus a passkey
+- [ADR-018: Employer verification](docs/ADRs/ADR-018-employer-verification-tiers.md): Standard (work email, domain age, payment, first-posting review) for all; Verified badge (DNS or registry proof) required for enterprise, free in-app for others
+- [ADR-019: Authentication with Better Auth](docs/ADRs/ADR-019-authentication.md): passwordless; candidates via Google, Microsoft, LinkedIn, magic link or passkey; admins from `ADMIN_EMAILS` plus a passkey
 
 ---
 

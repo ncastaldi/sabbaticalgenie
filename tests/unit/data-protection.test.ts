@@ -36,13 +36,17 @@ describe("schema (ADR-005)", () => {
     // Guards the scan itself: if no tables were found, the next test would
     // pass without checking anything.
     expect(tables.map((t) => t.name).sort()).toEqual([
+      "accounts",
       "candidate_availability",
       "candidate_profiles",
       "candidate_skills",
       "cover_role_skills",
       "cover_roles",
       "employers",
+      "sessions",
       "skills",
+      "users",
+      "verifications",
     ]);
   });
 
