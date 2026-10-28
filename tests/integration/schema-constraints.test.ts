@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -6,7 +8,9 @@ import {
   candidateAvailability,
   candidateProfiles,
   coverRoles,
+  employerMembers,
   employers,
+  passkeys,
   users,
   type DateRange,
 } from "@/db/schema";
@@ -49,10 +53,19 @@ function insertCoverRole(
     .returning();
 }
 
+async function insertUser(email = `${randomUUID()}@example.com`) {
+  const [user] = await scratch.db
+    .insert(users)
+    .values({ name: "", email })
+    .returning({ id: users.id });
+  return user.id;
+}
+
 async function insertCandidate(availability: DateRange) {
   const [profile] = await scratch.db
     .insert(candidateProfiles)
     .values({
+      userId: await insertUser(),
       headline: "Payroll specialist",
       workArrangements: ["remote"],
       countryCode: "GB",
@@ -165,14 +178,6 @@ describe("overlap search", () => {
 
 // ADR-019: no passwords, no provider photos, one owner per provider identity.
 describe("auth tables", () => {
-  async function insertUser(email: string) {
-    const [user] = await scratch.db
-      .insert(users)
-      .values({ name: "", email })
-      .returning({ id: users.id });
-    return user.id;
-  }
-
   it("rejects a user with a profile image", async () => {
     await expect(
       scratch.db.insert(users).values({
@@ -203,5 +208,100 @@ describe("auth tables", () => {
     await expect(
       scratch.db.insert(accounts).values({ userId: second, ...identity }),
     ).rejects.toMatchObject(violates("accounts_provider_account_unique"));
+  });
+
+  it("rejects one passkey credential registered to two users", async () => {
+    const credential = {
+      publicKey: "public-key",
+      credentialID: "credential-123",
+      counter: 0,
+      deviceType: "multiDevice",
+      backedUp: true,
+    };
+    await scratch.db
+      .insert(passkeys)
+      .values({ userId: await insertUser(), ...credential });
+    await expect(
+      scratch.db
+        .insert(passkeys)
+        .values({ userId: await insertUser(), ...credential }),
+    ).rejects.toMatchObject(violates("passkeys_credential_id_unique"));
+  });
+});
+
+// ADR-019: profiles and memberships belong to a user, and deleting the account
+// removes them for real.
+describe("what a user owns", () => {
+  const profile = {
+    headline: "Payroll specialist",
+    workArrangements: ["remote" as const],
+    countryCode: "GB",
+  };
+
+  it("allows one candidate profile per user", async () => {
+    const userId = await insertUser();
+    await scratch.db.insert(candidateProfiles).values({ userId, ...profile });
+    await expect(
+      scratch.db.insert(candidateProfiles).values({ userId, ...profile }),
+    ).rejects.toMatchObject(violates("candidate_profiles_user_id_unique"));
+  });
+
+  it("allows one membership per user and employer", async () => {
+    const userId = await insertUser();
+    await scratch.db.insert(employerMembers).values({ employerId, userId });
+    await expect(
+      scratch.db
+        .insert(employerMembers)
+        .values({ employerId, userId, role: "owner" }),
+    ).rejects.toMatchObject(
+      violates("employer_members_employer_id_user_id_pk"),
+    );
+  });
+
+  it("deletes a user's profile, memberships and passkeys with the account, but not the employer", async () => {
+    const userId = await insertUser();
+    const [{ id: profileId }] = await scratch.db
+      .insert(candidateProfiles)
+      .values({ userId, ...profile })
+      .returning({ id: candidateProfiles.id });
+    await scratch.db
+      .insert(employerMembers)
+      .values({ employerId, userId, role: "owner" });
+    await scratch.db.insert(passkeys).values({
+      userId,
+      publicKey: "public-key",
+      credentialID: `credential-${userId}`,
+      counter: 0,
+      deviceType: "singleDevice",
+      backedUp: false,
+    });
+
+    await scratch.db.delete(users).where(eq(users.id, userId));
+
+    expect(
+      await scratch.db
+        .select()
+        .from(candidateProfiles)
+        .where(eq(candidateProfiles.id, profileId)),
+    ).toEqual([]);
+    expect(
+      await scratch.db
+        .select()
+        .from(employerMembers)
+        .where(eq(employerMembers.userId, userId)),
+    ).toEqual([]);
+    expect(
+      await scratch.db
+        .select()
+        .from(passkeys)
+        .where(eq(passkeys.userId, userId)),
+    ).toEqual([]);
+    // The employer outlives any one member: its cover roles are not theirs.
+    expect(
+      await scratch.db
+        .select()
+        .from(employers)
+        .where(eq(employers.id, employerId)),
+    ).toHaveLength(1);
   });
 });

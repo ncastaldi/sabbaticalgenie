@@ -13,16 +13,18 @@ PostgreSQL 18, accessed through Drizzle ORM (ADR-002). This folder holds the sch
 
 | Table | What it holds |
 |---|---|
-| `employers` | Organizations that post cover roles. Not yet linked to users; that waits for auth. |
+| `employers` | Organizations that post cover roles. |
+| `employer_members` | Users who act for an employer, each `owner` or `member`. One row per user and employer; deleting either deletes it. Nothing here points at the member's candidate profile (ADR-019). |
 | `cover_roles` | A role to cover: title, description, `coverage_window` (`daterange`), optional `max_duration_weeks`, work arrangement, location. CHECKs require a start date and either an end date or a maximum duration (ADR-004). |
 | `cover_role_skills` | Skills a cover role asks for, each flagged `required` or not. |
-| `candidate_profiles` | What employer search sees: headline, summary, accepted work arrangements, coarse location (region and country). No identity fields (ADR-013). |
+| `candidate_profiles` | What employer search sees: headline, summary, accepted work arrangements, coarse location (region and country). One per user, through `user_id`; the user's name and email stay hidden until a reveal (ADR-013). |
 | `candidate_availability` | One `daterange` per window a candidate can work. Start required; an open end means "from this date on". |
 | `candidate_skills` | Skills a candidate has. |
 | `users` | People who sign in (ADR-019): name, email, whether the email is verified. One user may hold a candidate profile and an employer membership. `image` must stay null: provider photos are never stored. |
-| `sessions` | Signed-in sessions. Deleting a user deletes them. |
+| `sessions` | Signed-in sessions. `signed_in_with` records how (`magic-link` or `passkey`); the admin area needs `passkey`. Deleting a user deletes them. |
 | `accounts` | Each sign-in method linked to a user. One provider identity belongs to one user; `password` must stay null. |
 | `verifications` | Pending magic-link tokens, stored hashed, until used or expired. |
+| `passkeys` | Passkeys (WebAuthn credentials): the public key only. One credential belongs to one user; deleting the user deletes them. |
 | `skills` | The skills taxonomy: `canonical`, or `suggested` pending admin review. `source` and `external_id` link to an external taxonomy once one is chosen. |
 
 ## What belongs here

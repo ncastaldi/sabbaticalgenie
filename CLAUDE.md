@@ -125,9 +125,10 @@ No combined score is computed for display, stored, or shown to employers, and no
 - Feature-flag adapter for Flipt over OFREP, fail-closed, with tests.
 - Dockerfile, dev and prod compose files, CI, GHCR publish, Gitea mirror and Gitea build workflows, Dependabot.
 - 12 ADRs (see Decision log), plus 5 Draft ADRs (013-017) derived from the concept spec, `docs/specs/spec-interim-leave-marketplace-concept.md`.
-- First data model (migration `0001_first_data_model`): `employers`, `cover_roles`, `cover_role_skills`, `candidate_profiles`, `candidate_availability`, `candidate_skills` and a stub `skills` taxonomy. ADR-004's "every cover role ends" is a database CHECK plus a Zod contract (`src/lib/cover-role.ts`). Candidate location is coarse (region and country) and profiles hold no identity fields; ADR-013's addendum records this interim choice. Users, auth links and distance search are not modelled yet.
+- First data model (migration `0001_first_data_model`): `employers`, `cover_roles`, `cover_role_skills`, `candidate_profiles`, `candidate_availability`, `candidate_skills` and a stub `skills` taxonomy. ADR-004's "every cover role ends" is a database CHECK plus a Zod contract (`src/lib/cover-role.ts`). Candidate location is coarse (region and country) and profiles hold no identity fields; ADR-013's addendum records this interim choice. Distance search is not modelled yet.
 - Design system v1 exported to `docs/design-system/` from its claude.ai artifact (the source of truth). Not yet applied to the app.
 - Auth foundation (#11, ADR-019 and ADR-018 accepted): migration `0002_auth` adds `users`, `sessions`, `accounts` and `verifications`, with CHECKs that refuse passwords and provider photos. Magic-link sign-in works end to end at `/sign-in`, with tokens stored hashed. Sessions last 30 days rolling; admins (`ADMIN_EMAILS`, verified email) get 12 hours from sign-in, never refreshed. Links print to the server console until an email provider is chosen; production refuses to send them. Better Auth's telemetry is off.
+- Passkeys and ownership (#11, migration `0003_passkeys_and_ownership`): a `passkeys` table, `candidate_profiles.user_id` (one profile per user) and `employer_members` (`owner` or `member`); deleting a user removes all three. Passkeys work server-side (no UI yet) and need their PIN or biometric. Admin access needs a passkey session as well as `ADMIN_EMAILS`, recorded in `sessions.signed_in_with` (ADR-019 addendum). Integration tests drive real WebAuthn through a software authenticator (`tests/integration/software-authenticator.ts`).
 
 Verified while scaffolding:
 
@@ -139,10 +140,10 @@ Verified while scaffolding:
 
 ### Not started
 
-- Finish auth (#11): passkeys (with the admin passkey requirement), Google, Microsoft and LinkedIn sign-in, account deletion, and linking users to employers and candidate profiles. Then employer verification (ADR-018).
+- Finish auth (#11): the passkey UI and passkey-first candidate sign-up, Google, Microsoft and LinkedIn sign-in, account deletion, and keeping admin accounts separate. Then employer verification (ADR-018).
 - Apply the design system: map its tokens into `src/app/globals.css` and the Tailwind theme, and load Newsreader and Public Sans.
 - Choose the external skills taxonomy (open question 12) and seed `skills` from it.
-- Link employers and candidate profiles to users once auth is decided; add identity fields behind the Reveal Toggle (ADR-013).
+- Add identity fields behind the Reveal Toggle (ADR-013, #14).
 - Two-sided search (ADR-003): candidates by coverage window for employers, and cover roles for candidates.
 - Admin portal (ADR-009): metric tiles, users table and actions, link to Flipt.
 - Stripe billing and the Coverage Continuity Credit (ADR-011), once pricing is decided.
@@ -151,7 +152,7 @@ Verified while scaffolding:
 ## Open questions
 
 1. **Public name.** "SabbaticalGenie" is the working name; the maintainer is actively deciding.
-2. **Auth provider.** Decided: Better Auth (ADR-019). Magic-link sign-in is built; providers, passkeys and deletion remain (#11). Remove this question when #11 closes.
+2. **Auth provider.** Decided: Better Auth (ADR-019). Magic links and passkeys are built; providers, the passkey UI and deletion remain (#11). Remove this question when #11 closes.
 3. **Email provider.** Resend is the leaning; more research first. Now a launch blocker: production refuses to send magic links until it is wired into `src/server/auth.ts`.
 4. **File storage** (résumés, attachments). Needs research on pricing, features, and pros and cons.
 5. **Error tracking.** Sentry is the leaning; more research needed.
