@@ -45,6 +45,9 @@ services:
     environment:
       DATABASE_URL: postgres://sabbaticalgenie:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/sabbaticalgenie
       FLIPT_URL: http://flipt:8080
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET must be set}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?BETTER_AUTH_URL must be set}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:?ADMIN_EMAILS must be set}
     # The image runs pending migrations, then starts server.js, and its
     # HEALTHCHECK polls /api/health (JSON, 503 when Postgres is unreachable).
     networks:

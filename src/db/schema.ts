@@ -280,3 +280,95 @@ export const candidateSkills = pgTable(
     index("candidate_skills_skill_id_idx").on(t.skillId),
   ],
 );
+
+// Auth (ADR-019). Better Auth reads and writes these four tables through its
+// Drizzle adapter, so their property names follow its core schema; ids and
+// casing follow ours.
+const updatedAt = () =>
+  timestamp({ withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+/**
+ * A person who signs in. One user may hold a candidate profile and an employer
+ * membership at once, and nothing employer-facing may reveal the first
+ * (ADR-019). Name and email are identity, shown to employers only after a
+ * reveal (ADR-013).
+ */
+export const users = pgTable(
+  "users",
+  {
+    id: id(),
+    name: text().notNull(),
+    email: text().notNull().unique(),
+    emailVerified: boolean().notNull().default(false),
+    // Better Auth fills this from a provider's profile photo. We never import
+    // one (ADR-019): the auth adapter strips it, and this check makes a
+    // regression fail sign-in rather than quietly store the photo.
+    image: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check("users_no_provider_image", sql`${t.image} is null`)],
+);
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    token: text().notNull().unique(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    ipAddress: text(),
+    userAgent: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("sessions_user_id_idx").on(t.userId)],
+);
+
+/** One sign-in method linked to a user: a provider identity, or a magic link. */
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    providerId: text().notNull(),
+    accountId: text().notNull(),
+    accessToken: text(),
+    refreshToken: text(),
+    idToken: text(),
+    accessTokenExpiresAt: timestamp({ withTimezone: true }),
+    refreshTokenExpiresAt: timestamp({ withTimezone: true }),
+    scope: text(),
+    // Part of Better Auth's core schema, but no one has a password (ADR-019).
+    password: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // One provider identity belongs to one user.
+    unique("accounts_provider_account_unique").on(t.providerId, t.accountId),
+    index("accounts_user_id_idx").on(t.userId),
+    check("accounts_no_password", sql`${t.password} is null`),
+  ],
+);
+
+/** Short-lived tokens, such as magic links, until they are used or expire. */
+export const verifications = pgTable(
+  "verifications",
+  {
+    id: id(),
+    identifier: text().notNull(),
+    value: text().notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("verifications_identifier_idx").on(t.identifier)],
+);

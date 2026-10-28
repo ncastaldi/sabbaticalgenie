@@ -40,6 +40,17 @@ export default defineConfig({
     url: `${baseURL}/api/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
-    env: { PORT: String(port), HOSTNAME: "127.0.0.1" },
+    env: {
+      PORT: String(port),
+      HOSTNAME: "127.0.0.1",
+      // Magic links are bound to this origin, so it must be the test server's,
+      // not .env's dev port. CI has no auth secret; a fixed one is fine here.
+      BETTER_AUTH_URL: baseURL,
+      BETTER_AUTH_SECRET:
+        process.env.BETTER_AUTH_SECRET ?? "e2e-only-secret-0123456789abcdef",
+      // This is a production build, which otherwise refuses to send links
+      // while no email provider is chosen (src/server/auth.ts).
+      MAGIC_LINK_DELIVERY: "console",
+    },
   },
 });

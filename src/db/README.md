@@ -19,6 +19,10 @@ PostgreSQL 18, accessed through Drizzle ORM (ADR-002). This folder holds the sch
 | `candidate_profiles` | What employer search sees: headline, summary, accepted work arrangements, coarse location (region and country). No identity fields (ADR-013). |
 | `candidate_availability` | One `daterange` per window a candidate can work. Start required; an open end means "from this date on". |
 | `candidate_skills` | Skills a candidate has. |
+| `users` | People who sign in (ADR-019): name, email, whether the email is verified. One user may hold a candidate profile and an employer membership. `image` must stay null: provider photos are never stored. |
+| `sessions` | Signed-in sessions. Deleting a user deletes them. |
+| `accounts` | Each sign-in method linked to a user. One provider identity belongs to one user; `password` must stay null. |
+| `verifications` | Pending magic-link tokens, stored hashed, until used or expired. |
 | `skills` | The skills taxonomy: `canonical`, or `suggested` pending admin review. `source` and `external_id` link to an external taxonomy once one is chosen. |
 
 ## What belongs here

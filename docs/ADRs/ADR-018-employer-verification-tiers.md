@@ -1,6 +1,6 @@
 # ADR-018: Employer verification: Standard and Verified
 
-**Status**: Draft
+**Status**: Accepted
 **Date**: 2026-10-28
 
 ## Context

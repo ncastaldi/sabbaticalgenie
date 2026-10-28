@@ -2,10 +2,12 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
+  accounts,
   candidateAvailability,
   candidateProfiles,
   coverRoles,
   employers,
+  users,
   type DateRange,
 } from "@/db/schema";
 import { createScratchDatabase } from "./scratch-database";
@@ -158,5 +160,48 @@ describe("overlap search", () => {
     expect(found).toEqual(expect.arrayContaining([endsOnFirstDay, openEnded]));
     expect(found).not.toContain(endsDayBefore);
     expect(found).not.toContain(startsDayAfter);
+  });
+});
+
+// ADR-019: no passwords, no provider photos, one owner per provider identity.
+describe("auth tables", () => {
+  async function insertUser(email: string) {
+    const [user] = await scratch.db
+      .insert(users)
+      .values({ name: "", email })
+      .returning({ id: users.id });
+    return user.id;
+  }
+
+  it("rejects a user with a profile image", async () => {
+    await expect(
+      scratch.db.insert(users).values({
+        name: "",
+        email: "photo@example.com",
+        image: "https://example.com/me.jpg",
+      }),
+    ).rejects.toMatchObject(violates("users_no_provider_image"));
+  });
+
+  it("rejects an account with a password", async () => {
+    const userId = await insertUser("password@example.com");
+    await expect(
+      scratch.db.insert(accounts).values({
+        userId,
+        providerId: "credential",
+        accountId: userId,
+        password: "hunter2",
+      }),
+    ).rejects.toMatchObject(violates("accounts_no_password"));
+  });
+
+  it("rejects one provider identity linked to two users", async () => {
+    const first = await insertUser("first@example.com");
+    const second = await insertUser("second@example.com");
+    const identity = { providerId: "google", accountId: "google-sub-123" };
+    await scratch.db.insert(accounts).values({ userId: first, ...identity });
+    await expect(
+      scratch.db.insert(accounts).values({ userId: second, ...identity }),
+    ).rejects.toMatchObject(violates("accounts_provider_account_unique"));
   });
 });
