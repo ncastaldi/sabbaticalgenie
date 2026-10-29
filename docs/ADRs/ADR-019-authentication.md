@@ -83,3 +83,15 @@ Checked against `better-auth` 1.7.14 (published 2026-10-27) and its documentatio
 **Gap: per-role session length.** Better Auth has one global session length, and each refresh resets expiry to now plus that length. The 12-hour admin session is therefore ours to enforce: a `session.create.before` database hook shortens admin sessions, and the session check refuses an admin session older than 12 hours since creation, so a refresh cannot stretch it. The build covers this with an integration test.
 
 The Drizzle adapter lives behind our adapter interface (ADR-010), so none of this leaks into domain code.
+
+## Addendum (2026-10-28): passkeys and what users own
+
+Built with migration `0003_passkeys_and_ownership` and `@better-auth/passkey` 1.7.14. Three choices the decision above left open:
+
+- **How the admin passkey requirement is enforced.** Better Auth records nothing about how a session was signed in, so the auth adapter stores it in `sessions.signed_in_with`, from the endpoint that created the session (`magic-link` or `passkey`). An `ADMIN_EMAILS` user is an admin only in a `passkey` session; signed in by magic link, they get the 12-hour session but no admin access, and the app should ask for a passkey. An endpoint not on the adapter's list records nothing, which never counts as a passkey, so a new sign-in method cannot reach the admin area by accident.
+- **A passkey must be used with its PIN or biometric.** Better Auth accepts a passkey on presence alone, so a security key with no PIN, picked up by someone else, would sign them in. The adapter asks for user verification at registration and refuses any registration or sign-in without it. The expected origin is pinned to `BETTER_AUTH_URL`, where Better Auth would otherwise take it from the request.
+- **Employer membership is our own `employer_members` table**, not Better Auth's organization plugin. The plugin brings its own `organizations` table, which would duplicate `employers` or reshape it (a required slug, its own invitations) before ADR-018's invitation rules are designed. A join table with an `owner` or `member` role moves onto the plugin later if invitations need it.
+
+A candidate profile now belongs to exactly one user (`candidate_profiles.user_id`, unique). Deleting a user deletes their profile, memberships, passkeys and sessions, and never the employer.
+
+Still to build for this ADR: passkey-first sign-up for candidates (with the confirming magic link), the passkey UI, the Google, Microsoft and LinkedIn providers, account deletion, and keeping admin accounts separate from candidate and employer accounts.

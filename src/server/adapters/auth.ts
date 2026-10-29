@@ -3,31 +3,51 @@
  * never learns that Better Auth answered. This is the only file that imports
  * `better-auth`.
  *
- * Passwordless: magic links today; Google, Microsoft, LinkedIn and passkeys
- * plug in here later. Better Auth stores users, sessions and linked accounts
- * in our Postgres through its Drizzle adapter, in the tables defined in
- * src/db/schema.ts.
+ * Passwordless: magic links and passkeys today; Google, Microsoft and
+ * LinkedIn plug in here later. Better Auth stores users, sessions, linked
+ * accounts and passkeys in our Postgres through its Drizzle adapter, in the
+ * tables defined in src/db/schema.ts.
  *
- * Two rules Better Auth has no setting for are enforced here:
+ * Rules Better Auth has no setting for are enforced here:
  * - Provider profile photos are never stored (ADR-019, ADR-013).
  * - Admin sessions last 12 hours from sign-in, not 30 days. Better Auth has
  *   one session length and every refresh extends it, so an admin session is
  *   created short, never refreshed, and refused once 12 hours old.
+ * - The admin area needs a passkey as well as the admin email (ADR-019).
+ *   Better Auth records nothing about how a session was signed in, so the
+ *   session hook stores it, and only a passkey session is an admin's.
+ * - A passkey proves the person, not just the device: one used without its
+ *   PIN or biometric is refused, which Better Auth allows by default.
  */
-import { betterAuth } from "better-auth";
+import { passkey } from "@better-auth/passkey";
+import { APIError, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { eq } from "drizzle-orm";
 
 import type { Database } from "@/db/client";
-import { accounts, sessions, users, verifications } from "@/db/schema";
+import {
+  accounts,
+  passkeys,
+  sessions,
+  users,
+  verifications,
+} from "@/db/schema";
 
 export type SignedInUser = {
   id: string;
   email: string;
   name: string;
-  /** From ADMIN_EMAILS, and only once the email is verified. */
+  /**
+   * From ADMIN_EMAILS, only once the email is verified, and only in a session
+   * signed in with a passkey.
+   */
   isAdmin: boolean;
+  /**
+   * An admin email signed in some other way: the admin area should ask for a
+   * passkey sign-in, or for a passkey to be added first.
+   */
+  adminNeedsPasskey: boolean;
 };
 
 export type AuthSession = {
@@ -62,6 +82,34 @@ const SESSION_SECONDS = 30 * 86_400;
 export const SESSION_MS = SESSION_SECONDS * 1000;
 export const ADMIN_SESSION_MS = 12 * 3_600_000;
 
+/** Shown in the device's passkey prompt. The public name is still open. */
+const APP_NAME = "SabbaticalGenie";
+
+/** How a session was signed in, from the endpoint that created it. */
+export type SignInMethod = "magic-link" | "passkey";
+
+const SIGN_IN_ENDPOINTS: Record<string, SignInMethod> = {
+  "/magic-link/verify": "magic-link",
+  "/passkey/verify-authentication": "passkey",
+};
+
+/**
+ * Any other endpoint that creates a session gets null, which never counts as
+ * a passkey, so a new way to sign in cannot reach the admin area until it is
+ * listed above.
+ */
+export function signInMethodFor(path: string | undefined): SignInMethod | null {
+  return (path && SIGN_IN_ENDPOINTS[path]) || null;
+}
+
+function refuseUnverifiedPasskey(userVerified: boolean) {
+  if (!userVerified) {
+    throw new APIError("UNAUTHORIZED", {
+      message: "Use your passkey with its PIN, fingerprint or face check.",
+    });
+  }
+}
+
 type BetterAuthOptions = {
   db: Database;
   secret: string;
@@ -74,8 +122,13 @@ type BetterAuthOptions = {
 export function createBetterAuth(options: BetterAuthOptions): Auth {
   const { db, secret, baseURL, adminEmails, sendMagicLink } = options;
 
-  const isAdmin = (user: { email: string; emailVerified: boolean }) =>
+  // An admin email is half of admin access; the passkey session is the other.
+  const hasAdminEmail = (user: { email: string; emailVerified: boolean }) =>
     user.emailVerified && adminEmails.includes(user.email.toLowerCase());
+
+  // Passkeys are bound to this origin. Left unset, Better Auth would accept
+  // whatever origin the request's own Origin header claims.
+  const { hostname: rpID, origin } = new URL(baseURL);
 
   async function userById(id: string) {
     const [user] = await db
@@ -86,11 +139,12 @@ export function createBetterAuth(options: BetterAuthOptions): Auth {
   }
 
   const auth = betterAuth({
+    appName: APP_NAME,
     secret,
     baseURL,
     database: drizzleAdapter(db, {
       provider: "pg",
-      schema: { users, sessions, accounts, verifications },
+      schema: { users, sessions, accounts, verifications, passkeys },
       usePlural: true,
     }),
     // Ids come from the database's uuidv7() default, like every other table.
@@ -102,7 +156,13 @@ export function createBetterAuth(options: BetterAuthOptions): Auth {
     // BETTER_AUTH_TELEMETRY=1 in the environment would override this, so
     // never set it.
     telemetry: { enabled: false },
-    session: { expiresIn: SESSION_SECONDS },
+    session: {
+      expiresIn: SESSION_SECONDS,
+      // Set by the session hook below, never from a request body.
+      additionalFields: {
+        signedInWith: { type: "string", required: false, input: false },
+      },
+    },
     account: {
       accountLinking: {
         enabled: true,
@@ -120,6 +180,29 @@ export function createBetterAuth(options: BetterAuthOptions): Auth {
         // database or a backup could use a live link to sign in as someone.
         storeToken: "hashed",
       }),
+      // Adding a passkey needs a signed-in session (the plugin's default):
+      // passkey-first sign-up for candidates comes with the sign-in UI.
+      passkey({
+        rpID,
+        rpName: APP_NAME,
+        origin,
+        authenticatorSelection: {
+          residentKey: "preferred",
+          userVerification: "required",
+        },
+        registration: {
+          afterVerification: ({ verification }) =>
+            refuseUnverifiedPasskey(
+              verification.registrationInfo?.userVerified ?? false,
+            ),
+        },
+        authentication: {
+          afterVerification: ({ verification }) =>
+            refuseUnverifiedPasskey(
+              verification.authenticationInfo.userVerified,
+            ),
+        },
+      }),
     ],
     databaseHooks: {
       user: {
@@ -133,12 +216,16 @@ export function createBetterAuth(options: BetterAuthOptions): Auth {
       },
       session: {
         create: {
-          before: async (session) => {
+          before: async (session, context) => {
+            const signedInWith = signInMethodFor(context?.path);
             const user = await userById(session.userId);
-            if (!user || !isAdmin(user)) return;
+            if (!user || !hasAdminEmail(user)) {
+              return { data: { ...session, signedInWith } };
+            }
             return {
               data: {
                 ...session,
+                signedInWith,
                 expiresAt: new Date(Date.now() + ADMIN_SESSION_MS),
               },
             };
@@ -160,7 +247,9 @@ export function createBetterAuth(options: BetterAuthOptions): Auth {
         query: { disableRefresh: true },
       });
       if (!result) return null;
-      const admin = isAdmin(result.user);
+      // The 12-hour rule follows the email, whichever way the admin signed
+      // in; admin access also needs the passkey.
+      const admin = hasAdminEmail(result.user);
       if (!admin) {
         // Candidates and employers roll: read again, letting Better Auth
         // refresh when it is due.
@@ -178,12 +267,14 @@ export function createBetterAuth(options: BetterAuthOptions): Auth {
         await db.delete(sessions).where(eq(sessions.id, session.id));
         return null;
       }
+      const passkeySession = session.signedInWith === "passkey";
       return {
         user: {
           id: user.id,
           email: user.email,
           name: user.name,
-          isAdmin: admin,
+          isAdmin: admin && passkeySession,
+          adminNeedsPasskey: admin && !passkeySession,
         },
         expiresAt: admin
           ? new Date(

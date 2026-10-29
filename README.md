@@ -18,7 +18,7 @@ For why this exists and what it deliberately does not do, read [`docs/foundation
 - **Lint / format**: ESLint (Next.js + typescript-eslint), Prettier
 - **Deployment**: one Docker image behind a Cloudflare Tunnel, published to GHCR and the Gitea registry
 
-Auth, email, file storage, analytics and error tracking are still open. See `CLAUDE.md`'s Open questions and [ADR-010](docs/ADRs/ADR-010-adapter-boundary-for-undecided-services.md).
+Auth is Better Auth, passwordless ([ADR-019](docs/ADRs/ADR-019-authentication.md)). Email, file storage, analytics and error tracking are still open. See `CLAUDE.md`'s Open questions and [ADR-010](docs/ADRs/ADR-010-adapter-boundary-for-undecided-services.md).
 
 ## Quick Start
 

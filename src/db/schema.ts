@@ -115,14 +115,45 @@ export const skills = pgTable(
 );
 
 /**
- * An organization that posts cover roles. Who may act for it is decided with
- * auth (CLAUDE.md, open question 2); a later migration links users here.
+ * An organization that posts cover roles. The users who may act for it are
+ * its members, below.
  */
 export const employers = pgTable("employers", {
   id: id(),
   name: text().notNull(),
   createdAt: createdAt(),
 });
+
+/**
+ * What a member may do for an employer. Owners manage the membership; how
+ * members are invited (and at which email domain) is ADR-018's to settle.
+ */
+export const employerRole = pgEnum("employer_role", ["owner", "member"]);
+
+/**
+ * A user who acts for an employer. Our own table rather than Better Auth's
+ * organization plugin, whose `organizations` table would duplicate
+ * `employers` before ADR-018's invitation rules are designed (ADR-019
+ * addendum). Nothing here points at the user's candidate profile, and nothing
+ * employer-facing may join the two (ADR-019).
+ */
+export const employerMembers = pgTable(
+  "employer_members",
+  {
+    employerId: uuid()
+      .notNull()
+      .references(() => employers.id, { onDelete: "cascade" }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: employerRole().notNull().default("member"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.employerId, t.userId] }),
+    index("employer_members_user_id_idx").on(t.userId),
+  ],
+);
 
 /** Postgres `tsvector`, only ever read by search queries, never by the app. */
 const tsvector = customType<{ data: string }>({
@@ -207,14 +238,20 @@ export const coverRoleSkills = pgTable(
 
 /**
  * A candidate's profile as employers search it. It holds no identifying data:
- * name, current employer and contact details arrive with the user model and
- * stay hidden until the candidate approves a reveal (ADR-013). Location is
- * coarse (region and country) for the same reason.
+ * the owning user's name and email, and later fields such as current employer,
+ * stay hidden until the candidate approves a reveal (ADR-013), so search must
+ * never select through `userId` to the user. Location is coarse (region and
+ * country) for the same reason.
  */
 export const candidateProfiles = pgTable(
   "candidate_profiles",
   {
     id: id(),
+    // One profile per user; deleting the account deletes it (ADR-019).
+    userId: uuid()
+      .notNull()
+      .unique("candidate_profiles_user_id_unique")
+      .references(() => users.id, { onDelete: "cascade" }),
     headline: text().notNull(),
     summary: text(),
     // The arrangements the candidate will accept; at least one.
@@ -324,6 +361,10 @@ export const sessions = pgTable(
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     ipAddress: text(),
     userAgent: text(),
+    // How this session was signed in: "magic-link", "passkey", or later a
+    // provider id. The admin area needs "passkey" (ADR-019), and Better Auth
+    // records nothing per session, so the auth adapter sets this on create.
+    signedInWith: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -371,4 +412,37 @@ export const verifications = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [index("verifications_identifier_idx").on(t.identifier)],
+);
+
+/**
+ * A passkey (WebAuthn credential) registered to a user. Only the public key is
+ * stored; the private key never leaves the person's device.
+ */
+export const passkeys = pgTable(
+  "passkeys",
+  {
+    id: id(),
+    // The person's own label, such as "Work laptop".
+    name: text(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    publicKey: text().notNull(),
+    credentialID: text().notNull(),
+    // The authenticator's signature counter; a counter that goes backwards
+    // suggests a cloned credential.
+    counter: integer().notNull(),
+    deviceType: text().notNull(),
+    backedUp: boolean().notNull(),
+    transports: text(),
+    // Identifies the authenticator model, never the device or the person.
+    aaguid: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Better Auth only indexes this, but sign-in finds the passkey by it, so
+    // one credential must never resolve to two users.
+    unique("passkeys_credential_id_unique").on(t.credentialID),
+    index("passkeys_user_id_idx").on(t.userId),
+  ],
 );
